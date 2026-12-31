@@ -95,7 +95,7 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     `tools/count-fma.ps1` counts those of the Windows game: about 20,500, so it is built that way too, and the Mac's are left alone.
     `tools/mac/find-engine.pl` reads which functions take the frames as a seed.
     Changed since (`native/unix/engine_fixes.cpp`, build 40464 only, each word compared first; **not yet tried in the game**): the
-    street field, six of the seven seeds (`MakeStreetProposal`'s was not found), the free ids' order, the persons leaving
+    street field, the seven seeds, the free ids' order, the persons leaving
     buildings and arriving, the animals in one piece. Not on the Mac: tick epochs, land vehicles, destination candidates,
     vehicles at a stop, road entries. `MPFEVER_NOORDER=1` (on every game) turns the orders and seeds off, `MPFEVER_NOTOWNFIELD=1` the
     field, `MPFEVER_NOANIMALSERIAL=1` the animals.

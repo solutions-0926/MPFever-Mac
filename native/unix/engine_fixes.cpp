@@ -117,6 +117,7 @@ static const Word SEEDS[] = {
     { 0xb26bf4, 0x9ba92148, 0 }, { 0xb26bf8, 0xb9403d08, 0xb9404108 },        // the towns' streets
     { 0xc8a964, 0xb5007c29, 0 }, { 0xc8a968, 0xb9403d08, 0xb9404108 },        // AccountSystem
     { 0xcd4c84, 0x9ba92148, 0 }, { 0xcd4c88, 0xb9403d08, 0xb9404108 },        // LandVehicleMoveSystem's shuffle
+    { 0xc2ed48, 0x9ba92148, 0 }, { 0xc2ed4c, 0xf94113fb, 0 }, { 0xc2ed50, 0xb9403d08, 0xb9404108 },    // make_proposal: the streets of a construction
     { 0x3b10ccc, 0x9ba92148, 0 }, { 0x3b10cd0, 0xb9403d08, 0xb9404108 },      // the vehicles' horns
 };
 // AnimalMoveSystem: "cmp w25,#129 ; b.cc <all in one piece>": always in one piece (the pieces' number is the PC's)
