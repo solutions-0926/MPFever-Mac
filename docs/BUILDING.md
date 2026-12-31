@@ -6,8 +6,8 @@ One version for everything: `VERSION` in `build.bat`. Every script reads it ther
 |---|---|---|---|
 | `MPFever-Windows-x64.zip`, `MPFever-<version>.zip` (the same file) | Windows | `scripts/build-windows.ps1` (runs `build.bat`) | Windows |
 | `MPFever-Linux-x64.tar.gz`, `mpfever_<version>_amd64.deb` | Linux x86-64 | `scripts/build-linux.sh` | Linux x86-64 |
-| `MPFever-macOS-arm64.zip` | Apple silicon | `scripts/build-macos.sh arm64` | Mac, Apple silicon |
-| `MPFever-macOS-x64.zip` | Intel Macs | `scripts/build-macos.sh x64` | Intel Mac, or Apple silicon with Rosetta |
+| `MPFever-macOS-arm64.dmg`, `.zip` (the same application; the `.zip` is for the updater) | Apple silicon | `scripts/build-macos.sh arm64` | Mac, Apple silicon |
+| `MPFever-macOS-x64.dmg`, `.zip` | Intel Macs | `scripts/build-macos.sh x64` | Intel Mac, or Apple silicon with Rosetta |
 
 `MPFever-<version>.zip` must be in **every** release: the updater of the installed Windows MPFevers takes that exact name. The
 updaters up to 0.9.0 take the first `MPFever*.zip` of GitHub's list, sorted by name: digits come before letters, so they still take
@@ -44,7 +44,8 @@ Each script checks its tools first, stops at the first failed step with a messag
 2. The archive's contents, modes, processors and versions (`package-release.py check`).
 3. The archive unpacked again into a folder with a space in its name, with an empty home: `MPFever --version`, `--check` (exit
    code 3, "no game", is what a build computer gives), `--selftest`; the native library loaded into a stand-in program.
-4. The launcher's window opens and stays (Linux with Xvfb or a display; macOS with `--window`).
+4. macOS: the disk image opened, the application copied out of it, its signature and files compared, `--version`.
+5. The launcher's window opens and stays (Linux with Xvfb or a display; macOS with `--window`).
 
 **None of this starts Transport Fever 3.** Each package's readme says what was tested and what was not; keep it so until a person has
 played a session and that is written in `TEST_REPORT.md`.
