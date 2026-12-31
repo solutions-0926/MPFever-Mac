@@ -2463,6 +2463,24 @@ namespace MPFever
         }
     }
 
+    /// <summary>steam_friends.txt of a native game's module (native/unix/steam.cpp): the number of friends online, then a line for each
+    /// ("id TAB 1 invited, 0 refused by Steam, - not asked TAB name").</summary>
+    static class SteamFriendList
+    {
+        /// <summary>As the pages in the game read it: "id|mark|name;...", "none" when nobody is online, "" for an unreadable file.</summary>
+        public static string View(string text)
+        {
+            var lines = (text ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (lines.Length == 0 || !int.TryParse(lines[0], NumberStyles.None, CultureInfo.InvariantCulture, out int online)) return "";
+            if (online == 0) return "none";
+            return string.Join(";", lines.Skip(1).Select(l => l.Split('\t'))
+                .Where(p => p.Length == 3 && SteamNet.IsSteamId("steam:" + p[0], out _))
+                .Select(p => (Id: p[0], Mark: p[1] == "1" || p[1] == "0" ? p[1] : "", Name: p[2].Replace('|', ' ').Replace(';', ' ').Trim()))
+                .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(p => p.Id + "|" + p.Mark + "|" + (p.Name == "" ? p.Id : p.Name)));
+        }
+    }
+
     /// <summary>Host addresses as players type them: "1.2.3.4:28090", "[2a02:8071::1]:28090", "2a02:8071::1" (IPv6 without
     /// port), "name:28090", several separated by commas.</summary>
     static class NetAddr

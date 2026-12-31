@@ -1,6 +1,7 @@
 # Checks mpf_steamnet.cpp (Steam networking in the game) the way MPFever.exe will drive it: commands appended to
 # steamnet_cmd.txt, steamnet_status.txt read up to "end=1", loopback listeners for the dial-back, bytes through and compared.
 #   python steamnet_test.py mock                 the Steam core with a stand-in for Steam (steamnet_test_build.bat first): no game
+#                                                (Linux, macOS: MPF_STEAMNET_MOCK=<libsteamnet_mock.so or .dylib>, built by CMakeLists.txt)
 #   python steamnet_test.py selftest <MB> [dir]  one running game: a P2P stream to its own Steam ID, echoed and checked
 #   python steamnet_test.py games [--fake] [hostDir clientDir]   two running games on one PC (MPFever's local test): Steam's
 #                                                IP mode between them, a self-test then real tunnels (--fake: relay-like lag,
@@ -139,7 +140,9 @@ def tunnel(host, player, E, eport, R, sid, vport, kind, tid, nonce, secret, rout
 
 def mock(failclosed, wine=False):
     SID = 76561197960265728 + 12345
-    dll = ctypes.CDLL(os.path.join(HERE, "out", "steamnet_mock.dll"))
+    lib = os.environ.get("MPF_STEAMNET_MOCK") or os.path.join(HERE, "out", "steamnet_mock.dll")
+    dll = ctypes.CDLL(lib)
+    if os.name != "nt": dll.TestLibrary(os.path.abspath(lib).encode())
     dll.TestStart.argtypes = [ctypes.c_uint64, ctypes.c_char_p, ctypes.c_int]
     d = tempfile.mkdtemp(prefix="steamnet_mock_")
     g = Game(d, "game")
@@ -353,6 +356,7 @@ if __name__ == "__main__":
     if a[0] == "mock":
         if len(a) > 1 and a[1] == "failclosed": mock(True)
         elif len(a) > 1 and a[1] == "wine": mock(False, wine=True)
+        elif len(a) > 1 and a[1] == "alone": mock(False)   # (CMakeLists.txt runs the three beside each other)
         else:
             mock(False)
             # (the module's state is the process's: the fail-closed start and the Wine way run in processes of their own)

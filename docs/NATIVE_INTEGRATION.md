@@ -27,12 +27,30 @@ game's `gui/menu/main_menu.tl` gets one statement in front. `native/unix/lua_hoo
 `lua_load` is recognised by its own code (`if (!chunkname) chunkname = "?"`, what follows, and who calls it). Unless exactly one
 function is like that, nothing is touched. `native.log` and MPFever's own log say what happened (`lua_load: ...`, `main menu: ...`).
 `MPFEVER_MENUHOOK=0` turns it off. `native/tests/test_luahook.py` proves it in programs with a real Lua 5.2 (five ways of compiling);
-**in the real Mac game it has not run yet.** With the package for Apple silicon the library is in the game and the game runs, but
-the build before did not recognise `lua_load`: the compiler had built `luaZ_init` and `luaH_getint` into it. That form is known now;
+**in the real Mac game (build 40464, macOS 26.3.1) a player saw the entry in the menu and opened the page on 2026-12-31.** The build before did not recognise `lua_load`: the compiler had built `luaZ_init` and `luaH_getint` into it. That form is known since then;
 on the code of build 40464, read with `tools/mac/find-lua.pl`, the finder names the right function (`0x104bd4ab0`, ten calls). (The attempt before, `mac-0.9.17-3`, was the Intel package on Apple silicon: macOS ended the
 game with exit code 134, "incompatible architecture". MPFever says so itself now and does not start the game. While looking for that
 two weaknesses were found and removed: the library had no unwind tables, and the game was given the file inside the application,
 which can carry the mark of a download.)
+
+## Steam in a native game
+
+`native/unix/steam.cpp` does what the Windows module's `SteamThread` does, with the Steam library the game itself has loaded and
+started (functions found by name; nothing linked, nothing initialised twice): `steam_id.txt`, the presence friends can join from, the
+invitations, and `steam_join.txt` when a friend accepts. `native/mpf_steamnet.cpp`, MPFever's connections over Steam, is the same
+source as in `winhttp.dll`; `native/unix/win_unix.*` gives it files, threads and sockets.
+
+* Steam draws its overlay only in games it starts itself, and on a Mac MPFever has to start the game. `IsOverlayEnabled` is asked;
+  without an overlay the friends who are online are listed on MPFever's page (`steam_friends.txt`), and a click sends the invitation as a
+  Steam message (`InviteUserToGame`).
+* Steam's structures are those of Windows but for its callbacks, packed to 4 bytes there: checked with the SDK's headers. The names of the
+  functions were checked in the arm64 `libsteam_api.dylib` of two SDK versions, one with `SteamFriends_v017`, one with `v018`.
+* The game's `SteamAPI_Shutdown` is led through MPFever (its import pointer on macOS, the name on Linux), so that the connections
+  close first. Without it, connections over Steam stay off.
+* An invitation accepted while the game is closed: Steam starts the game without MPFever, and nothing happens. On Windows the module in
+  the game's folder catches that.
+* Tested with a stand-in for Steam only (`native/tests/test_steam.py`, `native/steamnet_test.py`). **With the real Steam on a Mac it has
+  not run yet**, nor has a session between two Macs.
 
 ## What is known of the Mac build
 
@@ -77,7 +95,7 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     * `Swap` runs every 200 ms on the main thread while the game runs.
   * So a player's builds can be held at `Add`, as on Windows. That is not written yet.
 
-This library itself has not been loaded into the real Mac game; the facts above come from those probes.
+The facts above come from those probes, not from this library.
 
 ## Unknown builds
 

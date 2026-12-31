@@ -4,6 +4,7 @@
 // Connections stay in the process (P2P by virtual port, IP by port); a connection delivers at its SendRateMax, refuses a
 // message above its SendBufferSize (LimitExceeded, 25), and status callbacks run inside RunCallbacks, as Steam's can.
 
+#ifdef _WIN32
 #include "win.h"
 
 extern "C" int _fltused = 0;
@@ -16,21 +17,42 @@ extern "C" int memcmp(const void*, const void*, size_t);
 extern "C" void* memcpy(void* d, const void* s, size_t n) { u8* a = (u8*)d; const u8* b = (const u8*)s; while (n--) *a++ = *b++; return d; }
 extern "C" void* memset(void* d, int v, size_t n) { u8* a = (u8*)d; while (n--) *a++ = (u8)v; return d; }
 extern "C" int memcmp(const void* x, const void* y, size_t n) { const u8* a = (const u8*)x; const u8* b = (const u8*)y; for (; n; n--, a++, b++) if (*a != *b) return *a < *b ? -1 : 1; return 0; }
+#else
+#include "unix/win_unix.h"
+#include <string.h>
+#include <time.h>
+#endif
 
+#ifdef _WIN32
 #define EXP extern "C" __declspec(dllexport)
+#else
+#define EXP extern "C" __attribute__((visibility("default")))
+#endif
 
+// MPF_STAND_IN: the library alone, in the place of the game's Steam (unix/steam.cpp's test, tests/steamgame.cpp), without the core
+#ifndef MPF_STAND_IN
 static char g_dir[300]; static int g_dirLen = 0;
 static HANDLE g_log = 0; static volatile long g_logLock = 0;
 extern "C" void MpfSessionPath(char* out, const char* name)
 {
     int k = 0; for (int i = 0; i < g_dirLen; i++) out[k++] = g_dir[i];
-    out[k++] = '\\'; for (int i = 0; name[i]; i++) out[k++] = name[i]; out[k] = 0;
+#ifdef _WIN32
+    out[k++] = '\\';
+#else
+    out[k++] = '/';
+#endif
+    for (int i = 0; name[i]; i++) out[k++] = name[i]; out[k] = 0;
 }
 extern "C" void MpfLogText(const char* t, int n)
 {
     if (!g_log) return;
     char line[1100]; int k = 0;
+#ifdef _WIN32
     SYSTEMTIME st; GetLocalTime(&st);
+#else
+    struct { int wMinute, wSecond, wMilliseconds; } st;
+    { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); st.wMinute = (int)(t.tv_sec / 60 % 60); st.wSecond = (int)(t.tv_sec % 60); st.wMilliseconds = (int)(t.tv_nsec / 1000000); }
+#endif
     line[k++] = (char)('0' + st.wMinute / 10); line[k++] = (char)('0' + st.wMinute % 10); line[k++] = ':';
     line[k++] = (char)('0' + st.wSecond / 10); line[k++] = (char)('0' + st.wSecond % 10); line[k++] = '.';
     line[k++] = (char)('0' + st.wMilliseconds / 100); line[k++] = (char)('0' + st.wMilliseconds / 10 % 10); line[k++] = (char)('0' + st.wMilliseconds % 10); line[k++] = ' ';
@@ -40,6 +62,10 @@ extern "C" void MpfLogText(const char* t, int n)
     DWORD w; SetFilePointer(g_log, 0, 0, FILE_END); WriteFile(g_log, line, (DWORD)k, &w, 0);
     _InterlockedExchange(&g_logLock, 0);
 }
+#else
+void StandInLog(const char* t);
+static void MpfLogText(const char* t, int) { StandInLog(t); }
+#endif
 static void Log(const char* s) { int n = 0; while (s[n]) n++; MpfLogText(s, n); }
 
 // ---------------------------------------------------------------- model
@@ -104,7 +130,9 @@ static int g_sock = 1, g_utils = 2;
 EXP void* SteamAPI_SteamNetworkingSockets_SteamAPI_v012() { return &g_sock; }
 EXP void* SteamAPI_SteamNetworkingUtils_SteamAPI_v004() { return &g_utils; }
 EXP void* SteamInternal_FindOrCreateUserInterface(i32, const char*) { return 0; }
+#ifndef MPF_STAND_IN
 EXP i32 SteamAPI_GetHSteamUser() { return 1; }
+#endif
 
 static u32 Listen(int vport, bool ip, u16 port, int n, const SnConfig* o)
 {
@@ -234,6 +262,7 @@ static void Dispatch(bool game)
     }
 }
 EXP void SteamAPI_ISteamNetworkingSockets_RunCallbacks(void*) { _InterlockedIncrement(&g_runCbCalls); Dispatch(false); }
+#ifndef MPF_STAND_IN
 extern "C" bool MpfSteamEnter();
 extern "C" void MpfSteamLeave();
 static DWORD WINAPI GameThread(void*)
@@ -247,6 +276,7 @@ EXP void SteamAPI_RegisterCallback(void* cb, int id)
     HANDLE t = CreateThread(0, 0, GameThread, 0, 0, 0); if (t) CloseHandle(t);
     Log("mock: callback 1221 registered, run by the game's thread");
 }
+#endif
 EXP int TestCb201Seen() { return g_cb201Seen; }
 EXP int TestRunCallbacksCalls() { return g_runCbCalls; }
 EXP int TestGameDispatched() { return g_gameDispatched; }
@@ -305,11 +335,36 @@ EXP bool SteamAPI_ISteamFriends_HasFriend(void*, u64, int flags) { return !g_noF
 EXP void SteamAPI_Shutdown() { _InterlockedExchange(&g_shutdownCalled, 1); Log("mock: SteamAPI_Shutdown called"); }
 // (SteamAPI_SteamNetworkingMessage_t_Release: steamnet_mock_asm.asm, the same bytes as SDK 1.61's)
 
+#ifndef _WIN32
+// (the same bytes as SDK 1.61's libsteam_api.dylib and libsteam_api.so: a jump through the message's m_pfnRelease)
+#if defined(__APPLE__)
+#define SYM "_SteamAPI_SteamNetworkingMessage_t_Release"
+#else
+#define SYM "SteamAPI_SteamNetworkingMessage_t_Release"
+#endif
+#if defined(__aarch64__) || defined(__arm64__)
+__asm__(".text\n.globl " SYM "\n.p2align 2\n" SYM ":\n ldr x1, [x0, #0xb8]\n br x1\n");
+#else
+__asm__(".text\n.globl " SYM "\n" SYM ":\n .byte 0xff, 0xa7, 0xb8, 0x00, 0x00, 0x00\n");
+#endif
+#endif
+
+#ifdef MPF_STAND_IN
+void StandInAccount(u64 sid) { g_mySid = sid; }
+#else
 // ---------------------------------------------------------------- test entry points
 extern "C" bool MpfSteamNetStart(HMODULE sa, u64 sid, void* friends);
 extern "C" void MpfSteamShutdownHook();
 extern "C" void MpfSteamNetSetShutdown(void* original);
+#ifdef _WIN32
 extern "C" char __ImageBase;
+static HMODULE Self() { return (HMODULE)&__ImageBase; }
+#else
+extern "C" void* dlopen(const char*, int);
+static char g_self[400];
+EXP void TestLibrary(const char* path) { strncpy(g_self, path, sizeof(g_self) - 1); }
+static HMODULE Self() { return dlopen(g_self, 1); }
+#endif
 static int g_friends = 3;
 EXP int TestStart(u64 sid, const char* dir, int hook)
 {
@@ -317,7 +372,7 @@ EXP int TestStart(u64 sid, const char* dir, int hook)
     int i = 0; for (; dir[i] && i < 290; i++) g_dir[i] = dir[i]; g_dir[i] = 0; g_dirLen = i;
     char p[400]; MpfSessionPath(p, "native.log");
     g_log = CreateFileA(p, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    bool ok = MpfSteamNetStart((HMODULE)&__ImageBase, sid, &g_friends);
+    bool ok = MpfSteamNetStart(Self(), sid, &g_friends);
     if (ok && hook) MpfSteamNetSetShutdown(hook == 1 ? (void*)&SteamAPI_Shutdown : 0);
     return ok ? 1 : 0;
 }
@@ -325,4 +380,7 @@ EXP void TestShutdown() { MpfSteamShutdownHook(); }
 EXP int TestShutdownCalled() { return g_shutdownCalled; }
 EXP void TestFailSends(int n) { g_dropNext = n; }
 EXP int TestOpenConns() { int n = 0; for (auto& c : g_c) if (c.used && !c.freed) n++; return n; }
+#ifdef _WIN32
 extern "C" BOOL WINAPI MockMain(HMODULE, DWORD, void*) { return 1; }
+#endif
+#endif

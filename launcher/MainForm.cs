@@ -171,6 +171,7 @@ namespace MPFever
         /// <summary>Started by the previous MPFever.exe after an update (--updated).</summary>
         public static bool JustUpdated;
         string steamConnect, lastSteamJoin;
+        volatile string steamFriends = "";          // (a native game without Steam's overlay) the friends to invite, see SteamFriendList
         /// <summary>(hosting through a server) the server's address as friends join it: "host:port", or null.</summary>
         string remoteAddress;
 
@@ -1935,6 +1936,23 @@ namespace MPFever
             return LocalAddresses().Split(',')[0].Trim();
         }
 
+        /// <summary>A game without Steam's overlay (a native one, which MPFever starts itself) cannot show Steam's invitation window: its
+        /// module lists the friends who are online in steam_friends.txt, and MPFever's page shows them. winhttp.dll never writes that file.</summary>
+        void CheckSteamFriends()
+        {
+            var f = Path.Combine(menuGame.Dir, "steam_friends.txt");
+            if (steamConnect == null) { steamFriends = ""; return; }
+            if (!File.Exists(f)) return;
+            var at = File.GetLastWriteTimeUtc(f);
+            if (at == steamFriendsAt) return;
+            string text;
+            try { text = File.ReadAllText(f); } catch { return; }
+            steamFriendsAt = at;
+            steamFriends = SteamFriendList.View(text);
+            MenuStatus();
+        }
+        DateTime steamFriendsAt;
+
         /// <summary>A friend accepted an invitation, or clicked « Join game » in Steam (steam_join.txt).</summary>
         void CheckSteamJoin()
         {
@@ -2392,6 +2410,7 @@ namespace MPFever
                     ["localAddr"] = lobbyOpen ? lobbyLocal : "",
                     ["port"] = lobbyOpen ? lobbyPort.ToString(CultureInfo.InvariantCulture) : "",
                     ["invite"] = steamConnect != null ? "1" : "",
+                    ["friends"] = steamConnect != null ? steamFriends : "",
                     ["lang"] = L.Code,
                     ["colors"] = lobbyOpen ? LobbyColors() : lobbyColors,
                     ["cmode"] = lobbyOpen ? companyMode : lobbyMode,
@@ -2624,6 +2643,7 @@ namespace MPFever
                 try
                 {
                     CheckSteamJoin();
+                    CheckSteamFriends();
                     CheckMissingMods();
                     var req = menuGame.ReadMenuRequest();
                     if (req != null && req[0] != lastMenuReq)
@@ -2898,6 +2918,16 @@ namespace MPFever
             else if (cmd == "invite")
             {
                 if (steamConnect != null) SteamCtl("invite", steamConnect);
+            }
+            else if (cmd == "invitefriend")
+            {
+                // (one of the friends of SteamFriendList)
+                if (steamConnect != null && SteamNet.IsSteamId("steam:" + arg, out ulong friend)) SteamCtl("friend", friend.ToString(CultureInfo.InvariantCulture) + " " + steamConnect);
+            }
+            else if (cmd == "inviteclose")
+            {
+                steamFriends = "";
+                MenuStatus();
             }
             else if (cmd == "checknow")
             {
@@ -4806,6 +4836,7 @@ namespace MPFever
             // (seconds before a resynchronisation may start again: the host's [Resynchronise] button in its game waits that long)
             Kv("resyncin", (int)Math.Ceiling(Math.Max(0, ResyncCooldownSeconds - (Now - lastResync))));
             Kv("invite", steamConnect != null ? 1 : 0);
+            if (steamConnect != null && steamFriends != "") Kv("friends", steamFriends);
 
             string[] ready; lock (players) ready = players.ToArray();
             var connected = relay?.PeerNames() ?? new string[0];

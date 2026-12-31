@@ -628,6 +628,9 @@ namespace MPFever.Tests
             Is(GameRuntime.DllOverrides("dinput8,winhttp,dxgi=n,b;mscoree="), "dinput8,dxgi=n,b;mscoree=;winhttp=n,b", "a group with winhttp in it: the others of the group kept");
             Is(GameRuntime.DllOverrides("*WinHTTP.dll=b; ;d3d9=n"), "d3d9=n;winhttp=n,b", "  *WinHTTP.dll is the same one");
             Is(string.Join("|", GameRuntime.Split("--a \"b c\" d=\"e f\" \"\"  g")), "--a|b c|d=e f||g", "arguments with quotes");
+            Is(SteamFriendList.View("3\n76561197960265731\t-\tJ\u00fcrgen;x|y\n76561197960265729\t1\tAnna\n12\t-\tno Steam id\n76561197960265732\t0\t\n"),
+                "76561197960265732|0|76561197960265732;76561197960265729|1|Anna;76561197960265731||J\u00fcrgen x y", "steam_friends.txt: the friends for the game's page");
+            Is(SteamFriendList.View("0\n") + "/" + SteamFriendList.View("") + "/" + SteamFriendList.View("x"), "none//", "  nobody online, an empty or a broken file");
             var hex = Reporter.GameBuild(null);
             Is(hex, "?", "no game: no build");
             var ms = new MemoryStream();

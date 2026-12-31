@@ -1996,6 +1996,31 @@ local function setup()
 					end
 				end
 			end
+			-- (a native game without Steam's overlay) the friends who are online, each with its button, on top of the column
+			if (st.friends or "") ~= "" then
+				local W = PAGE_W - SIDE_W - 80
+				local rows = {}
+				if st.friends == "none" then rows[1] = text(T("Aucun de vos amis Steam n'est en ligne.", "None of your Steam friends is online."), "font-scale-title-4, warning", W)
+				else
+					rows[1] = text(T("Vos amis Steam en ligne", "Your Steam friends online"), "font-scale-title-3", W)
+					rows[2] = text(T("Avant d'accepter, votre ami doit avoir démarré le jeu avec MPFever et être au menu principal.", "Before accepting, your friend must have started the game with MPFever and be in the main menu."), "font-scale-body", W)
+				end
+				for id, mark, who in st.friends:gmatch("(%d+)|([01]?)|([^;]*)") do
+					local friend = id
+					rows[#rows + 1] = gap(1, 4)
+					rows[#rows + 1] = box(H, {
+						text(who, "font-scale-body", W - 260),
+						hfill(),
+						mark == "1" and text(T("Invité", "Invited"), "font-scale-body, success") or mark == "0" and text(T("Refusé par Steam", "Refused by Steam"), "font-scale-body, warning") or gap(1, 1),
+						gap(8, 1),
+						button(T("Inviter", "Invite"), function() request("invitefriend", friend) end, { font = "font-scale-body", primary = mark == "" }),
+					})
+				end
+				rows[#rows + 1] = gap(1, 6)
+				rows[#rows + 1] = box(H, { hfill(), button(T("Fermer", "Close"), function() request("inviteclose") end, { font = "font-scale-body" }) })
+				table.insert(right, 1, box(V, rows, nil, { padding = { 8, 12, 8, 12 }, background = { 1, 1, 1, 0.07 } }))
+				table.insert(right, 2, gap(1, 10))
+			end
 			-- the buttons
 			local actions = {}
 			-- (0.7.0) the join review: the host's game comes once the player says so

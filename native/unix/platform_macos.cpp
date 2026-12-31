@@ -1,5 +1,6 @@
 // macOS: the program's Mach-O image as dyld has it, and the one place of the engine known in a Mac build (PlatformPlaces).
 #include "lua_hook.h"
+#include "steam.h"
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
@@ -55,6 +56,43 @@ int PlatformPatch(void* at, const uint32_t* words, size_t count)
     r = mach_vm_protect(mach_task_self(), from, to - from, 0, VM_PROT_READ | VM_PROT_EXECUTE);
     sys_icache_invalidate(at, count * 4);
     return r;
+}
+
+// The program's pointers to other libraries' functions lie in its sections __got, __auth_got and __la_symbol_ptr, filled by dyld: the
+// one that holds SteamAPI_Shutdown gets our function. Told by its value; a program that does not call it has none.
+void* PlatformHookSteamShutdown(void* library, void* ours)
+{
+    void* original = dlsym(library, "SteamAPI_Shutdown");
+    if (!original) return nullptr;
+    const struct mach_header_64* h = nullptr;
+    intptr_t slide = 0;
+    for (uint32_t i = 0; i < _dyld_image_count() && !h; i++) {
+        const struct mach_header_64* m = (const struct mach_header_64*)_dyld_get_image_header(i);
+        if (m && m->magic == MH_MAGIC_64 && m->filetype == MH_EXECUTE) { h = m; slide = _dyld_get_image_vmaddr_slide(i); }
+    }
+    if (!h) return nullptr;
+    int done = 0;
+    const uint8_t* at = (const uint8_t*)(h + 1);
+    for (uint32_t i = 0; i < h->ncmds; i++, at += ((const struct load_command*)at)->cmdsize) {
+        if (((const struct load_command*)at)->cmd != LC_SEGMENT_64) continue;
+        const struct segment_command_64* s = (const struct segment_command_64*)at;
+        const struct section_64* c = (const struct section_64*)(s + 1);
+        for (uint32_t k = 0; k < s->nsects; k++, c++) {
+            uint32_t type = c->flags & SECTION_TYPE;
+            if (type != S_NON_LAZY_SYMBOL_POINTERS && type != S_LAZY_SYMBOL_POINTERS) continue;
+            void** p = (void**)((intptr_t)c->addr + slide);
+            for (uint64_t n = 0; n < c->size / sizeof(void*); n++) {
+                if (p[n] != original) continue;
+                uintptr_t page = (uintptr_t)getpagesize(), from = (uintptr_t)&p[n] & ~(page - 1);
+                bool locked = (s->flags & SG_READ_ONLY) != 0;        // (__DATA_CONST: dyld closed it after filling it)
+                if (locked && mach_vm_protect(mach_task_self(), from, page, 0, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY)) continue;
+                __atomic_store_n(&p[n], ours, __ATOMIC_SEQ_CST);
+                if (locked) mach_vm_protect(mach_task_self(), from, page, 0, VM_PROT_READ);
+                done++;
+            }
+        }
+    }
+    return done ? original : nullptr;
 }
 
 const char* PlatformName()

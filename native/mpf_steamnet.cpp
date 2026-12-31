@@ -19,7 +19,11 @@
 // game's SteamAPI_Shutdown is hooked (its import) so that no such call is under way when Steam goes away as the game closes.
 // Anything unexpected (a missing export, a configuration value the library names differently, a layout check that fails)
 // leaves Steam networking off with one line in native.log; the rest of the module works as before.
+#ifdef _WIN32
 #include "win.h"
+#else
+#include "unix/win_unix.h"   // (the same names over POSIX: libmpfever.so, libmpfever.dylib)
+#endif
 
 extern "C" void* memcpy(void*, const void*, size_t);
 extern "C" void* memset(void*, int, size_t);
@@ -1320,7 +1324,13 @@ extern "C" bool MpfSteamNetStart(HMODULE sa, u64 sid, void* friends)
         SnIPAddr a; memset(&a, 0xEE, sizeof(a)); F.setIPv4(&a, 0x7F000001, 28090);
         static const u8 v4[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 127, 0, 0, 1 };
         if (memcmp(a.ip, v4, 16) != 0 || a.port != 28090) return Off("SteamNetworkingIPAddr is not laid out as expected");
+#if defined(_WIN32)
         static const u8 rel[] = { 0x48, 0xFF, 0xA1, 0xB8, 0x00, 0x00, 0x00 };
+#elif defined(__aarch64__) || defined(__arm64__)
+        static const u8 rel[] = { 0x01, 0x5C, 0x40, 0xF9, 0x20, 0x00, 0x1F, 0xD6 };   // ldr x1,[x0,#0xb8]; br x1 (libsteam_api.dylib)
+#else
+        static const u8 rel[] = { 0xFF, 0xA7, 0xB8, 0x00, 0x00, 0x00 };   // jmp [rdi+0xb8] (libsteam_api.so)
+#endif
         if (memcmp((const void*)F.release, rel, sizeof(rel)) != 0) return Off("SteamNetworkingMessage_t_Release is not the one of SDK 1.61");
     }
     if (!MpfSteamEnter()) return Off("the game closes Steam");

@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #endif
 #include "lua_hook.h"
+#include "steam.h"
 #include <dlfcn.h>
 #include <elf.h>
 #include <link.h>
@@ -15,6 +16,7 @@
 // Steam's runtime for native games has an older C library than the machine that builds this: dlsym and dladdr as every x86-64
 // glibc since 2.2.5 has them (they moved from libdl to libc in 2.34).
 __asm__(".symver dladdr,dladdr@GLIBC_2.2.5");
+__asm__(".symver dlsym,dlsym@GLIBC_2.2.5");
 #endif
 
 static int First(struct dl_phdr_info* info, size_t, void* arg)
@@ -74,6 +76,16 @@ const char* PlatformName()
 }
 
 void PlatformPlaces(const GameImage&, void (*)(const char*)) {}      // no native Linux build has been looked at
+
+// This library comes before the game's own ones (LD_PRELOAD): the game's call of SteamAPI_Shutdown finds this function by its name.
+extern "C" void MpfSteamShutdownHook();
+extern "C" void MpfSteamNetSetShutdown(void*);
+extern "C" __attribute__((visibility("default"))) void SteamAPI_Shutdown()
+{
+    void (*next)() = (void (*)())dlsym(RTLD_NEXT, "SteamAPI_Shutdown");
+    if (next) { MpfSteamNetSetShutdown((void*)next); MpfSteamShutdownHook(); }
+}
+void* PlatformHookSteamShutdown(void* library, void*) { return dlsym(library, "SteamAPI_Shutdown"); }
 
 bool PlatformOwnFolder(char* dir, size_t n)
 {

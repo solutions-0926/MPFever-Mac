@@ -1999,6 +1999,20 @@ end
 local function requestInvite()
 	U.menuRequest("invite")
 end
+-- (a native game without Steam's overlay: MPFever.exe gives the friends who are online, see SteamFriendList) their rows: say(text,
+-- class) and btn(label, click) make a line and a button, row{...} puts them side by side
+U.friendRows = function(rows, st, say, btn, row)
+	local friends = st and st.friends or ""
+	if friends == "" then return end
+	if friends == "none" then rows[#rows + 1] = say(T("Aucun de vos amis Steam n'est en ligne.", "None of your Steam friends is online."), "warning")
+	else rows[#rows + 1] = say(T("Avant d'accepter, votre ami doit avoir démarré le jeu avec MPFever et être au menu principal.", "Before accepting, your friend must have started the game with MPFever and be in the main menu.")) end
+	for id, mark, who in friends:gmatch("(%d+)|([01]?)|([^;]*)") do
+		local friend = id
+		local state = mark == "1" and T("Invité", "Invited") or mark == "0" and T("Refusé par Steam", "Refused by Steam") or nil
+		rows[#rows + 1] = row { btn(T("Inviter", "Invite"), function() U.menuRequest("invitefriend", friend) end), say("  " .. who .. (state and " (" .. state .. ")" or ""), mark == "0" and "warning" or nil) }
+	end
+	rows[#rows + 1] = btn(T("Fermer", "Close"), function() U.menuRequest("inviteclose") end)
+end
 
 -- "Report a problem": MPFever.exe puts the logs into a zip and opens a new GitHub issue (see Reporter.cs); it says where
 -- the zip is in report.txt, shown under the button
@@ -3984,6 +3998,7 @@ U.TABS.session = function(K, st, ctx)
 	if st and st.invite == "1" and U.isHost(st) then
 		rows[#rows + 1] = K.gap(1, 6)
 		rows[#rows + 1] = K.row { K.btn(T("Inviter des amis Steam", "Invite Steam friends"), nil, requestInvite, true) }
+		U.friendRows(rows, st, function(t, cls) return K.text(t, nil, cls, W - 120) end, function(t, f) return K.btn(t, nil, f) end, K.row)
 	end
 	-- the signals on the map (0.5.14): a kind, then a click on the map; every player sees it 12 s (see the bridge's H.ping)
 	if st and st.started == "1" and os.getenv("MPFEVER_PINGS") ~= "0" then
@@ -7213,6 +7228,7 @@ local function installSession(react, builtin)
 			if host then
 				rows[#rows + 1] = text(" ")
 				rows[#rows + 1] = builtin.Button { meta = { class = "primary" }, content = text(T("Inviter des amis Steam", "Invite Steam friends")), onClick = requestInvite }
+				U.friendRows(rows, st, function(t, cls) return text(t, nil, cls) end, function(t, f) return builtin.Button { meta = { class = "secondary" }, content = text(t), onClick = f } end, row)
 			end
 		end
 		rows[#rows + 1] = text(" ")
