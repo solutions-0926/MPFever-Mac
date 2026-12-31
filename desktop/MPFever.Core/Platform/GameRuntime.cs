@@ -206,14 +206,15 @@ namespace MPFever
             {
                 env["MPFEVER_DIR"] = Prefix != null ? Prefix.ToWindows(sessionDir) : GameInstall.WinPath(sessionDir);
                 // (copied into the session's folder, which the game sees whatever its container)
-                var sigs = env["MPFEVER_SIGS"];
+                // (.NET throws for a variable that is not set, where the .NET Framework gives null)
+                var sigs = env.ContainsKey("MPFEVER_SIGS") ? env["MPFEVER_SIGS"] : null;
                 if (!string.IsNullOrEmpty(sigs) && File.Exists(sigs))
                 {
                     var copy = Path.Combine(sessionDir, "mpfever_sigs.txt");
                     File.Copy(sigs, copy, true);
                     env["MPFEVER_SIGS"] = Prefix != null ? Prefix.ToWindows(copy) : GameInstall.WinPath(copy);
                 }
-                env["WINEDLLOVERRIDES"] = DllOverrides(env["WINEDLLOVERRIDES"]);
+                env["WINEDLLOVERRIDES"] = DllOverrides(env.ContainsKey("WINEDLLOVERRIDES") ? env["WINEDLLOVERRIDES"] : null);
             }
             else
             {
@@ -227,8 +228,17 @@ namespace MPFever
         internal static string DllOverrides(string already)
         {
             const string ours = "winhttp=n,b";
-            var kept = (already ?? "").Split(';').Where(x => x.Trim() != "" && !x.Split('=')[0].Split(',').Any(n => n.Trim().Equals("winhttp", StringComparison.OrdinalIgnoreCase)));
-            return string.Join(";", kept.Concat(new[] { ours }));
+            // ("a,winhttp=n": the rule stays for the others; Wine also takes "*winhttp" and "winhttp.dll")
+            bool Mine(string n) => System.Text.RegularExpressions.Regex.IsMatch(n, @"^\s*\*?winhttp(\.dll)?\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            var kept = new List<string>();
+            foreach (var x in (already ?? "").Split(';'))
+            {
+                int eq = x.IndexOf('=');
+                var names = (eq < 0 ? x : x.Substring(0, eq)).Split(',').Where(n => n.Trim() != "" && !Mine(n)).ToList();
+                if (names.Count > 0) kept.Add(string.Join(",", names) + (eq < 0 ? "" : x.Substring(eq)));
+            }
+            kept.Add(ours);
+            return string.Join(";", kept);
         }
 
         /// <summary>The launcher's arguments (Windows' quoting) one by one.</summary>
@@ -309,7 +319,7 @@ namespace MPFever
         {
             if (!File.Exists(File_)) { Status = "missing"; Log.Warn("Native library missing: " + File_); return; }
             var name = Shell.IsMac ? "DYLD_INSERT_LIBRARIES" : "LD_PRELOAD";
-            var had = env[name];
+            var had = env.ContainsKey(name) ? env[name] : null;
             env[name] = string.IsNullOrEmpty(had) ? File_ : had + ":" + File_;
             Status = "asked";
         }

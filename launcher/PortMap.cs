@@ -386,7 +386,7 @@ namespace MPFever
             foreach (Match svc in Regex.Matches(xml, "<service>(.*?)</service>", RegexOptions.Singleline | RegexOptions.IgnoreCase))
             {
                 var type = Regex.Match(svc.Groups[1].Value, "<serviceType>([^<]+)</serviceType>", RegexOptions.IgnoreCase).Groups[1].Value.Trim();
-                if (!type.StartsWith("urn:schemas-upnp-org:service:WANIPConnection:") && !type.StartsWith("urn:schemas-upnp-org:service:WANPPPConnection:")) continue;
+                if (!type.StartsWith("urn:schemas-upnp-org:service:WANIPConnection:", StringComparison.Ordinal) && !type.StartsWith("urn:schemas-upnp-org:service:WANPPPConnection:", StringComparison.Ordinal)) continue;
                 var ctl = Regex.Match(svc.Groups[1].Value, "<controlURL>([^<]+)</controlURL>", RegexOptions.IgnoreCase).Groups[1].Value.Trim();
                 if (ctl == "") continue;
                 var abs = new Uri(baseUri, ctl);
