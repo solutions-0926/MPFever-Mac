@@ -37,6 +37,16 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
   without Hardened Runtime, but the instructions of the hash seed are not at the old address. The addresses above are not valid there.
   `tools/mac/find-places.pl` reads a build's program and writes what is needed to find them again (the code around the engine's
   command list, its callers, the seed); it changes nothing.
+* Found with it in build 27439096 (UUID `70a1052008dc3f2ab339c17d98fe7661`), read from the machine code:
+  * `CommandList::Add` at `100baee88`: `x0` = the list, `x1` = the entry (0x38 bytes), `x2` = the function called when it is done,
+    `x3` = the progress, `x8` = the handle returned. 44 places call it, among them the street, track, stop, module and lane tools and
+    the bulldozer, as on Windows.
+  * `CommandList::Swap` at `100bb100c`, called once, by `CGame::Sync` (`1000e92e4`). Applying one command is `100bb4f54`.
+  * The first word of an entry points to the command. Its kind is the 32 bit word at `+0x958` (Windows: a byte at `+0x9b8`), so the
+    command's layout differs from the Windows build and has to be worked out for itself.
+  * A place for the hash seed, `10473fe68`, matches the old one but for an offset. It has not been tried.
+  * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
+    for the game; it has **not** run in the real game yet.
 
 This library itself has not been loaded into the real Mac game; the facts above come from those probes.
 

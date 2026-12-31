@@ -117,6 +117,10 @@ jobs:
         if: runner.os == 'macOS'
         run: command -v ninja || brew install --quiet ninja
 
+      - name: The trace library against a stand-in for the game
+        if: matrix.package == 'macOS-arm64'
+        run: bash tools/mac/trace/test.sh
+
       - name: The Windows archive
         uses: actions/download-artifact@v4
         with:
