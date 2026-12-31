@@ -140,7 +140,7 @@ namespace MPFever
                 if (g == null) return "";
                 var d = Path.Combine(g, "dlcs");
                 if (!Directory.Exists(d)) return "none";
-                var ids = Directory.GetDirectories(d).Where(x => File.Exists(FileIn(x, "mod.json"))).Select(x => Path.GetFileName(x))
+                var ids = Directory.GetDirectories(d).Where(x => File.Exists(Path.Combine(x, "mod.json"))).Select(x => Path.GetFileName(x))
                     .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
                 return ids.Count == 0 ? "none" : string.Join(",", ids);
             }
@@ -473,7 +473,7 @@ namespace MPFever
                 var m = StorageRx.Match(File.ReadAllText(file));
                 if (!m.Success) return null;
                 var v = Regex.Replace(m.Groups[1].Value, @"\\(.)", x => x.Groups[1].Value == "n" ? "\n" : x.Groups[1].Value == "t" ? "\t" : x.Groups[1].Value).Trim();
-                if (v == "" || !Path.IsPathRooted(v) && !Regex.IsMatch(v, @"^[A-Za-z]:[\\/]") || v.StartsWith("\\", StringComparison.Ordinal) && !v.StartsWith("\\\\", StringComparison.Ordinal)) return null;
+                if (v == "" || !Path.IsPathRooted(v) && !Regex.IsMatch(v, @"^[A-Za-z]:[\\/]") || v.StartsWith("\\") && !v.StartsWith("\\\\")) return null;
                 return v;
             }
             catch { return null; }
@@ -797,14 +797,14 @@ namespace MPFever
                 {
                     var name = Path.GetFileName(f).ToLowerInvariant();
                     var rel = f.Replace('\\', '/').ToLowerInvariant();
-                    if (name.EndsWith(".gs.lua", StringComparison.Ordinal) || rel.Contains("/game_script/"))
+                    if (name.EndsWith(".gs.lua") || rel.Contains("/game_script/"))
                     {
                         var s = File.ReadAllText(f);
                         if (s.Contains("updateScript") || s.Contains("handleEventScript") || (rel.Contains("/game_script/") && Regex.IsMatch(s, @"\b(update|handleEvent)\s*=")))
                             return Sim;
                         ui = true;
                     }
-                    else if (name.EndsWith(".res.lua", StringComparison.Ordinal) && new FileInfo(f).Length < 200000)
+                    else if (name.EndsWith(".res.lua") && new FileInfo(f).Length < 200000)
                     {
                         var s = File.ReadAllText(f);
                         if (s.Contains("react-")) ui = true;
@@ -1044,7 +1044,7 @@ namespace MPFever
                 foreach (var t in (v ?? "").Trim().Trim('"').Split(','))
                 {
                     string x = t.Trim();
-                    if (!x.StartsWith("-", StringComparison.Ordinal)) continue;
+                    if (!x.StartsWith("-")) continue;
                     x = x.Substring(1).Trim();
                     if (x == "" || !Regex.IsMatch(x, @"^[A-Za-z0-9_.\-]{1,80}$") || x.Equals("mpfever_1", StringComparison.OrdinalIgnoreCase)) continue;
                     if (!r.Contains(x, StringComparer.OrdinalIgnoreCase)) r.Add(x);
@@ -1096,7 +1096,7 @@ namespace MPFever
         public static bool WorldLua(string fileName)
         {
             var n = (fileName ?? "").ToLowerInvariant();
-            if (!n.EndsWith(".lua", StringComparison.Ordinal)) return false;
+            if (!n.EndsWith(".lua")) return false;
             var stem = n.Substring(0, n.Length - 4);
             int dot = stem.LastIndexOf('.');
             if (dot < 0) return false;
@@ -1169,12 +1169,12 @@ namespace MPFever
                     }
                     if (ext == ".lua")
                     {
-                        if (name.EndsWith(".gs.lua", StringComparison.Ordinal)) return "a game script (" + inner + ")";
+                        if (name.EndsWith(".gs.lua")) return "a game script (" + inner + ")";
                         if (new FileInfo(f).Length > 2000000) return "a script too large to read (" + inner + ")";
                         var code = Regex.Replace(File.ReadAllText(f), @"--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*", "");
                         var m = Unsafe.Match(code);
                         if (m.Success) return m.Value.Trim() + " in " + inner;
-                        if (name.EndsWith(".res.lua", StringComparison.Ordinal) && !Regex.IsMatch(code, "react-|\"?type\"?\\s*=\\s*\"(rename_scheme|rename_scheme_component|menu_category|menu_filter_category|drag_and_drop)\""))
+                        if (name.EndsWith(".res.lua") && !Regex.IsMatch(code, "react-|\"?type\"?\\s*=\\s*\"(rename_scheme|rename_scheme_component|menu_category|menu_filter_category|drag_and_drop)\""))
                             return "a resource that is not the interface's (" + inner + ")";
                         continue;
                     }
