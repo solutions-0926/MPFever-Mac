@@ -27,8 +27,7 @@ namespace MPFever
 
         public bool WindowsGame => Build == GameBuild.Windows;
         /// <summary>The simulation of this game, told to the host when joining: only players with the same can play together.</summary>
-        public string Sim => Build == GameBuild.Linux ? "linux-" + Arch : Build == GameBuild.Mac ? "macos-" + Arch : MPFever.Sim.Windows;
-        static string Arch => Shell.IsArm64 ? "arm64" : "x64";
+        public string Sim => Build == GameBuild.Linux ? "linux-" + GameFiles.ArchOf(Exe) : Build == GameBuild.Mac ? "macos-" + GameFiles.ArchOf(Exe) : MPFever.Sim.Windows;
 
         static GameRuntime last;
         static readonly object gate = new object();

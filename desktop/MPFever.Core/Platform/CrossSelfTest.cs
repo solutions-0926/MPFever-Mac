@@ -25,6 +25,17 @@ namespace MPFever
             C(Updater.Newest(json, "1.2.0", false, "MPFever-Linux-x64.tar.gz") == null, "nothing newer");
             C(Updater.Newest("[" + R("1.2.0", all) + "]", "1.0.0") is UpdateInfo w && w.ZipUrl.EndsWith("/MPFever-1.2.0.zip", StringComparison.Ordinal), "a Windows launcher still takes its own archive from such a release");
 
+            var arch = Path.GetTempFileName();
+            try
+            {
+                string With(byte[] head) { var b = new byte[64]; head.CopyTo(b, 0); File.WriteAllBytes(arch, b); return GameFiles.ArchOf(arch); }
+                var elf = new byte[20]; elf[0] = 0x7f; elf[1] = 0x45; elf[2] = 0x4c; elf[3] = 0x46; elf[18] = 62;
+                var x = With(elf); elf[18] = 183;
+                C(x == "x64" && With(elf) == "arm64" && With(new byte[] { 0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 1 }) == "arm64" && With(new byte[] { 0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1 }) == "x64",
+                    "a native game's processor read from the game");
+            }
+            finally { File.Delete(arch); }
+
             var dir = Path.Combine(Path.GetTempPath(), "mpfever-selftest-package-" + Guid.NewGuid().ToString("N"));
             try
             {
