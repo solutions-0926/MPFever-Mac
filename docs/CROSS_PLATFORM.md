@@ -110,4 +110,4 @@ build, under Proton and Wine too, sends nothing new and works with the released 
 3. No official plug-in interface for native code is known; the documented Lua mod interface is what the mod uses already.
 4. The game needs a display server even as a dedicated server (Xvfb is enough) and a Vulkan driver.
 5. Steam invitations and networking through Steam under Proton: not tested; IP and relay do not depend on it.
-6. macOS: the launcher was not started on a Mac by hand; what the build machines run is in TEST_REPORT.md.
+6. macOS: the launcher ran on build machines only (self-test, window open for 12 s); nobody has used it on a Mac yet.
