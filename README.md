@@ -226,7 +226,9 @@ build.bat
 
 It builds `native\out\winhttp.dll` and `launcher\bin\Release\MPFever.exe`, runs the tests (below), and makes the archives in `release\` only when they all pass. A compiler warning stops the build too.
 
-The published archives are built on GitHub by the [Release build](.github/workflows/release.yml) workflow, started by hand: the same `build.bat`, from the repository's code, then the signature of `MPFever.exe` and `winhttp.dll` (see [Code signing policy](#code-signing-policy)). It publishes nothing: its archives are tested, then attached to a release by hand.
+The published archives are built on GitHub by the [Release build](.github/workflows/release.yml) workflow, started by hand: the same `build.bat`, from the repository's code, then the signature of `MPFever.exe` and `winhttp.dll` (see [Code signing policy](#code-signing-policy)). It publishes nothing: its archives are tested, then attached to a release by hand (or put into a draft release, with *draft* ticked, that a person publishes).
+
+The packages for Linux and macOS (experimental, not tested with the game), and all of them together for a release: [BUILDING](docs/BUILDING.md).
 
 ### Game updates and signatures
 
