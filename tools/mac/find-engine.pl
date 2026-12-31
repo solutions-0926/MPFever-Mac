@@ -1,0 +1,115 @@
+#!/usr/bin/perl
+# Third look into the native Mac build of Transport Fever 3 (Apple silicon), for docs/NATIVE_INTEGRATION.md: where the engine takes
+# the number of frames drawn (GameTime.tickCount, another one on every PC) or a list's order into its computations, which the
+# Windows module corrects. It only READS the game's program and writes one text file. Perl alone, as macOS has it.
+#
+#   perl find-engine.pl [TransportFever3] [report.txt]
+#
+# The report: the build's UUID, which functions belong to which of the engine's units, who calls them, and the machine code of the
+# ones looked for. Nothing about the player, their savegames or their account.
+use strict; use warnings; no warnings 'portable';
+my $home = $ENV{HOME} || '.';
+my $game = $ARGV[0] || "$home/Library/Application Support/Steam/steamapps/common/Transport Fever 3/TransportFever3";
+my $out  = $ARGV[1] || "$home/Desktop/mpfever-engine.txt";
+my $MAXWORDS = 7000; my $TOTAL = 450000;
+# units whose functions are wanted whole
+my $UNITS = qr{/(?:SimPersonSystem|sim_person\w*|SimEntity\w*System|PersonMove\w*|LandVehicleMoveSystem|town_\w*|Town\w*|street_exp\w*|\w*[Ss]treet_?[Ff]ield|init_streets\w*|construction_builder_util|EdgeUseManager|edge_use\w*|Engine|EntityManager|engine_util)\.(?:cpp|h)$};
+my @TYPES = qw(GameTime TickEpoch);
+
+open(my $f, '<:raw', $game) or die "cannot read $game: $!\n";
+sub at { my ($o, $n) = @_; my $b = ''; seek($f, $o, 0); (read($f, $b, $n) // 0) == $n or die "the file ends too early\n"; $b }
+my ($magic, $cpu, undef, undef, $ncmds, $size) = unpack('V6', at(0, 32));
+$magic == 0xfeedfacf && $cpu == 0x0100000c or die "not a Mac program for Apple silicon alone\n";
+my $lc = at(32, $size);
+my ($p, $uuid, @sec, $fsOff, $fsSize, $base) = (0, '?');
+for (1 .. $ncmds) {
+    my ($c, $n) = unpack('VV', substr($lc, $p, 8));
+    if ($c == 0x1b) { $uuid = unpack('H*', substr($lc, $p + 8, 16)) }
+    elsif ($c == 0x26) { ($fsOff, $fsSize) = unpack('VV', substr($lc, $p + 8, 8)) }
+    elsif ($c == 0x19) {
+        my ($seg, $va) = unpack('Z16Q<', substr($lc, $p + 8, 24));
+        $base = $va if $seg eq '__TEXT';
+        my $ns = unpack('V', substr($lc, $p + 64, 4));
+        for my $i (0 .. $ns - 1) {
+            my ($sn, $sg, $a, $z, $o, undef, undef, undef, $fl) = unpack('Z16Z16Q<Q<V5', substr($lc, $p + 72 + 80 * $i, 68));
+            push @sec, { name => $sn, seg => $sg, addr => $a, size => $z, off => $o, type => $fl & 0xff };
+        }
+    }
+    $p += $n;
+}
+my ($text) = grep { $_->{name} eq '__text' } @sec;
+$text && $fsSize or die "no code, or no list of functions\n";
+open(my $r, '>', $out) or die "cannot write $out: $!\n";
+printf $r "mpfever-engine 1\nuuid %s\nsize %d\nbase %x\ntext %x %x\n", $uuid, -s $game, $base, $text->{addr}, $text->{size};
+
+# the functions' starts
+my @fun; { my ($a, $v, $s) = ($base, 0, 0);
+    for my $b (unpack('C*', at($fsOff, $fsSize))) { $v |= ($b & 0x7f) << $s; if ($b & 0x80) { $s += 7 } else { last if !$v; $a += $v; push @fun, $a; ($v, $s) = (0, 0) } } }
+@fun = grep { $_ >= $text->{addr} && $_ < $text->{addr} + $text->{size} } @fun;
+my $end = $text->{addr} + $text->{size};
+printf $r "functions %d\n", scalar @fun;
+sub idx { my $a = shift; my ($l, $h) = (0, $#fun); return -1 if !@fun || $a < $fun[0]; while ($l < $h) { my $m = ($l + $h + 1) >> 1; if ($fun[$m] <= $a) { $l = $m } else { $h = $m - 1 } } $l }
+sub fend { my $i = shift; $i < $#fun ? $fun[$i + 1] : $end }
+
+
+
+sub text_at { my $a = shift; for my $c (@{ $_[0] }) { my $o = $a - $c->[0]; next if $o < 0 || $o >= length $c->[1]; my $e = index($c->[1], "\0", $o); return substr($c->[1], $o, $e - $o) } undef }
+my (@cs, %unit, %info, %tname);
+for my $s (grep { $_->{seg} eq '__TEXT' && ($_->{name} eq '__cstring' || $_->{name} eq '__const') } @sec) {
+    my $d = at($s->{off}, $s->{size}); push @cs, [$s->{addr}, $d] if $s->{name} eq '__cstring';
+    if ($s->{name} eq '__cstring') { while ($d =~ /([^\0]+)\0/g) { my ($t, $a) = ($1, $s->{addr} + $-[1]); $unit{$a} = $1 if $t =~ m{/src/(.+\.(?:cpp|h|hpp|inl))$} } }
+    for my $t (@TYPES) { my $n = "N3ecs9component" . length($t) . $t . "E\0"; my $p = index("\0$d", "\0$n") - 1; $tname{ $s->{addr} + $p + 1 } = $t if $p >= -1 }
+}
+for my $s (grep { $_->{seg} =~ /^__DATA/ && ($_->{name} eq '__const' || $_->{name} eq '__data') } @sec) {
+    my $i = -1; for my $v (unpack('Q<*', at($s->{off}, $s->{size} & ~7))) { $i++; next unless $v; my $t = $v % 68719476736; $t += $base if $t < $base; $info{ $s->{addr} + 8 * $i - 8 } = $tname{$t} if $tname{$t} }
+}
+printf $r "typeinfo %x %s\n", $_, $info{$_} for sort { $a <=> $b } keys %info;
+
+# one pass: every call, every use of a unit's name or of a type
+my (@bl, %in, %typed); my %page; $page{$_ >> 12} = 1 for keys %unit, keys %info;
+my $STEP = 1 << 20; my $n = int($text->{size} / 4);
+print "reading the code (a minute or so)...\n";
+for (my $o = 0; $o < $n; $o += $STEP) {
+    my $k = $n - $o < $STEP ? $n - $o : $STEP; my $more = $n - $o - $k; $more = 16 if $more > 16;
+    my @w = unpack('V*', at($text->{off} + 4 * $o, 4 * ($k + $more))); my $va = $text->{addr} + 4 * $o;
+    for my $i (0 .. $k - 1) { my $w = $w[$i];
+        if (($w & 0xfc000000) == 0x94000000) { my $im = $w & 0x3ffffff; $im -= 0x4000000 if $im & 0x2000000; push @bl, $o + $i, $o + $i + $im; next }
+        next unless ($w & 0x1f000000) == 0x10000000;
+        my $im = (($w >> 3) & 0x1ffffc) | (($w >> 29) & 3); $im -= 0x200000 if $im & 0x100000; my $t;
+        if (!($w & 0x80000000)) { $t = $va + 4 * $i + $im }
+        else { my $pg = (($va + 4 * $i) >> 12) + $im; next unless $page{$pg};
+            for my $j ($i + 1 .. $i + 12) { my $x = $w[$j]; last unless defined $x; if (($x & 0xffc00000) == 0x91000000 && (($x >> 5) & 31) == ($w & 31)) { $t = ($pg << 12) + (($x >> 10) & 0xfff); last } } }
+        next unless defined $t;
+        $in{ idx($va + 4 * $i) }{ $unit{$t} } = 1 if $unit{$t};
+        push @{ $typed{ $info{$t} } }, $va + 4 * $i if $info{$t};
+    }
+}
+my %file; for my $i (keys %in) { push @{ $file{$_} }, $i for keys %{ $in{$i} } }
+printf $r "unit %s:%s\n", $_, join('', map { sprintf ' %x', $fun[$_] } sort { $a <=> $b } @{ $file{$_} }) for grep { !m{/UI/|^Lib/|/Gui/}i } sort keys %file;
+
+my (%want, %done); my $total = 0;
+sub words { my ($i, $max) = @_; my $l = (fend($i) - $fun[$i]) >> 2; $l = $max if $l > $max; unpack('V*', at($text->{off} + $fun[$i] - $text->{addr}, 4 * $l)) }
+# reads of GameTime: the component's address (72 bytes each), then its number at +3c (frames) or +40 (steps)
+for my $a (@{ $typed{GameTime} || [] }) { my $i = idx($a); my @w = words($i, 60000); my $k = ($a - $fun[$i]) >> 2; my $say = '';
+    for my $j ($k .. $k + 110) { my $w = $w[$j]; last unless defined $w; $say .= sprintf ' %x:%s', $fun[$i] + 4 * $j, (($w >> 22 & 1) ? 'read' : 'write') . sprintf('+%x', (($w >> 10) & 0xfff) * 4) if ($w & 0xff800000) == 0xb9000000 && ((($w >> 10) & 0xfff) == 15 || (($w >> 10) & 0xfff) == 16) }
+    printf $r "gametime %x in %x%s\n", $a, $fun[$i], $say; $want{$i} = 'tickCount' if $say =~ /\+3c/ }
+printf $r "tickepoch %x in %x\n", $_, $fun[idx($_)] for @{ $typed{TickEpoch} || [] };
+my @first = sort { $a <=> $b } keys %want;
+my @field;
+if ($uuid eq '70a1052008dc3f2ab339c17d98fe7661') {             # places known from the second look
+    push @field, map { idx($_) } (0x104288eac, 0x100b3a194, 0x100b3a5f0, 0x100d1e660, 0x100d4525c, 0x100765818, 0x100cb3424);
+    push @first, grep { $fun[$_] >= 0x1042c5000 && $fun[$_] < 0x1042d2000 } 0 .. $#fun;
+}
+my %seen = map { $fun[$_] => 1 } @first, @field; my (%calls);
+my @units = map { @{ $file{$_} } } grep { $_ =~ $UNITS || "/$_" =~ $UNITS } sort keys %file;
+$seen{ $fun[$_] } = 1 for @units;
+for (my $q = 0; $q < @bl; $q += 2) { my $t = $text->{addr} + 4 * $bl[$q + 1]; push @{ $calls{$t} }, $text->{addr} + 4 * $bl[$q] if $seen{$t} }
+my @callers = map { map { idx($_) } @{ $calls{ $fun[$_] } || [] } } grep { $fun[$_] == 0x104288eac } @field;
+sub dump_fun { my $i = shift; return if $i < 0 || $done{$i}++; my @w = words($i, $MAXWORDS); my $c = $calls{ $fun[$i] } || [];
+    printf $r "function %x size %x%s calls %d%s\n", $fun[$i], fend($i) - $fun[$i], join('', map { " $_" } sort keys %{ $in{$i} || {} }), scalar @$c, join('', map { sprintf ' %x', $_ } @$c[0 .. ($#$c > 60 ? 60 : $#$c)]);
+    if (($total += @w) > $TOTAL) { $total -= @w; print $r "  (left out: the report is full)\n"; return }
+    while (my @l = splice(@w, 0, 12)) { print $r '  ', join(' ', map { sprintf '%08x', $_ } @l), "\n" } }
+dump_fun($_) for @first, @field, @callers, @units;
+printf "%d functions written\n", scalar keys %done;
+print $r "end\n"; close $r or die "cannot write $out: $!\n";
+printf "written: %s (%d KB)\n", $out, (-s $out) / 1024;

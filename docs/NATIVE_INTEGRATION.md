@@ -89,6 +89,11 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     90 s the log covers. Not proven yet, but fitting: the Windows module changes how a town's new street is bent (`TownField464`), and
     sorts several lists; the Mac game does neither. `tools/mac/find-sim.pl` reads the Mac build for those places, and counts the
     instructions that multiply and add in one step, which round otherwise than a PC's two.
+  * Its report: `StreetField::At` is `104288eac`. The found path of its lookup ends in `tbnz w9,#7,104288fa4` at `104288f8c`; made a plain
+    `b`, every call computes the answer at the point asked, as with the Windows module. GameTime has its frames (`tickCount`) at `+3c` and its
+    steps (`updateCount`) at `+40`, in records of 72 bytes, read inline. About 17,500 instructions multiply and add in one step;
+    `tools/count-fma.ps1` counts those of the Windows game, which decides whether they are a difference at all.
+    `tools/mac/find-engine.pl` reads which functions take the frames as a seed. None of this is changed in the game yet.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
   * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed
