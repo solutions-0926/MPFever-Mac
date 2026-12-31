@@ -12,9 +12,9 @@ A "stand-in" is a small program of ours in the game's place. It proves that MPFe
 
 | | Windows x64 | Linux x64 (Windows game, Proton or Wine) | Linux x64 (native game) | macOS ARM64 | macOS x64 |
 |---|---|---|---|---|---|
-| 1. Compiles, package made | @W1@ | @L1@ | @L1@ | @A1@ | @X1@ |
-| 2. Launcher starts | PASS (self-test; its window not looked at) | PASS (window under Xvfb looked at) | same launcher | @A2@ | @X2@ |
-| 3. Native library loads | PASS in upstream's releases; here NOT TESTED on Windows | PASS under Wine, in a stand-in | PASS in a stand-in | @A3@ | @X3@ |
+| 1. Compiles, package made | PASS | PASS | PASS | compiles: PASS; finished package: not confirmed yet | PASS |
+| 2. Launcher starts | PASS (self-test; its window not looked at) | PASS (window under Xvfb looked at) | same launcher | self-test: FAIL in one check (timer precision), corrected, not confirmed yet | PASS (self-test; window opened, stayed 12 s, not looked at) |
+| 3. Native library loads | PASS in upstream's releases; here NOT TESTED on Windows | PASS under Wine, in a stand-in | PASS in a stand-in | PASS in a stand-in | PASS in a stand-in |
 | 4. Game starts with MPFever | BLOCKED: no game | BLOCKED: no game | BLOCKED: no game | BLOCKED: no game | BLOCKED: no game |
 | 5. Multiplayer works in the game | BLOCKED: no game | BLOCKED: no game | BLOCKED: no game | BLOCKED: no game | BLOCKED: no game |
 
@@ -40,19 +40,21 @@ end. A script stands in for the game; the Windows launcher is the real `MPFever.
 |---|---|
 | Launcher's self-test, .NET 10: Linux | PASS |
 | Launcher's self-test: Windows (`MPFever.exe --selftest`, .NET Framework 4.8) | PASS |
-| Launcher's self-test, .NET 10: macOS ARM64, macOS x64 | @ST@ |
-| Platform layer: Steam, Proton, Heroic, bottles, files, secrets (`desktop/MPFever.Tests`) | PASS |
+| Launcher's self-test, .NET 10: macOS x64 | PASS |
+| Launcher's self-test, .NET 10: macOS ARM64 | FAIL in one check (timer precision), corrected, not confirmed yet |
+| Platform layer: Steam, Proton, Heroic, bottles, files, secrets (`desktop/MPFever.Tests`), on Linux and both Macs, with made-up folders | PASS |
 | Checksums, order, savegame packing: .NET 10 against .NET Framework on Mono (`tests/test_cross_launcher.py`) | PASS |
 | Whole session of two launchers (`tests/test_cross_session.py`) | PASS |
 | Dedicated server under Wine and Xvfb with a stand-in: settings, start, console, save, crash and restart, SIGTERM, Ctrl+C (`tests/test_linux_server.py`) | PASS |
 | `libmpfever.so` x86-64: loading, sleep outside a session, unknown build, signatures, mathematics | PASS |
 | `libmpfever.so` ARM64 (qemu) | PASS |
-| `libmpfever.dylib` ARM64 and x86-64, on Macs: the same, and Lua's seed on memory laid out as the game's | @DY@ |
+| `libmpfever.dylib` ARM64 and x86-64, on Macs: the same, and Lua's seed on memory laid out as the game's | PASS |
 | `winhttp.dll` under Wine in a stand-in: loaded, passes calls on, mathematics | PASS |
-| Same bits of 31 mathematical functions, 60,000 inputs each: PE x64, ELF x64, ELF ARM64, Mach-O | @MA@ |
+| Same bits of 31 mathematical functions, 60,000 inputs each: PE x64, ELF x64, ELF ARM64, Mach-O | PASS |
 | Relay's self-test (178 checks): Linux, Windows; Docker image built | PASS |
-| `tests/run_all.py` on Windows | @RA@ |
+| `tests/run_all.py` on Windows | PASS (462 of 462). On Linux: 443 of 461; the 18 others need Windows and fail there without this port too |
 | systemd unit | `systemd-analyze verify` PASS; NOT TESTED as a running service |
+| macOS packages: signature (ad hoc) intact after unpacking | x64 PASS, ARM64 not confirmed yet |
 | `.deb` | contents PASS; NOT TESTED installed with apt |
 
 ## Not tested

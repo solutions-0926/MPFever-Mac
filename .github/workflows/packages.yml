@@ -160,6 +160,7 @@ jobs:
           PACKAGE: ${{ matrix.package }}
         run: |
           set -o pipefail
+          printf '%s\n' /windows/ /packages/ /build.log >> .git/info/exclude    # (this workflow's own files are no change of the sources)
           zip="windows/MPFever-$(python3 scripts/package-release.py version).zip"
           case "$PACKAGE" in
             Linux-x64) scripts/build-linux.sh --windows-zip "$zip" --out packages 2>&1 | tee build.log ;;
