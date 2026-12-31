@@ -163,7 +163,7 @@ jobs:
           zip="windows/MPFever-$(python3 scripts/package-release.py version).zip"
           case "$PACKAGE" in
             Linux-x64) scripts/build-linux.sh --windows-zip "$zip" --out packages 2>&1 | tee build.log ;;
-            macOS-*) scripts/build-macos.sh "${PACKAGE#macOS-}" --windows-zip "$zip" --out packages 2>&1 | tee build.log ;;
+            macOS-*) scripts/build-macos.sh "${PACKAGE#macOS-}" --window --windows-zip "$zip" --out packages 2>&1 | tee build.log ;;
           esac
 
       # (what failed, as an annotation of the run: readable without signing in, unlike the log)
