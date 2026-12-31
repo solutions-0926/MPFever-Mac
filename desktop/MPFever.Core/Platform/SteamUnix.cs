@@ -101,7 +101,24 @@ namespace MPFever
             try
             {
                 if (!Directory.Exists(dir)) return null;
-                return (new DirectoryInfo(dir).ResolveLinkTarget(true)?.FullName ?? Path.GetFullPath(dir)).TrimEnd('/');
+                // (every folder of the path: a library may be under a link, "/home/x/games -> /mnt/disk", and
+                // ResolveLinkTarget follows the last part only)
+                var todo = new Stack<string>(Path.GetFullPath(dir).Split('/', StringSplitOptions.RemoveEmptyEntries).Reverse());
+                var at = "/";
+                int links = 0;
+                while (todo.Count > 0)
+                {
+                    var part = todo.Pop();
+                    if (part == ".") continue;
+                    if (part == "..") { at = Path.GetDirectoryName(at) ?? "/"; continue; }
+                    var next = Path.Combine(at, part);
+                    var to = new DirectoryInfo(next).LinkTarget;
+                    if (to == null) { at = next; continue; }
+                    if (++links > 40) return null;
+                    if (to.StartsWith('/')) at = "/";
+                    foreach (var p in to.Split('/', StringSplitOptions.RemoveEmptyEntries).Reverse()) todo.Push(p);
+                }
+                return at;
             }
             catch { return null; }
         }
@@ -170,18 +187,23 @@ namespace MPFever
                 catch { }
             string Key(string s) => new string(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
             var want = Key(name);
+            var all = new List<string>();
             foreach (var lib in libs)
                 try
                 {
                     var common = Path.Combine(lib, "steamapps", "common");
-                    if (!Directory.Exists(common)) continue;
-                    var found = Directory.GetDirectories(common, "Proton*").Where(d => File.Exists(Path.Combine(d, "proton")))
-                        .Where(d => { var k = Key(Path.GetFileName(d)); return k == want || k.StartsWith(want, StringComparison.Ordinal) || (want == "protonstable" && !k.Contains("experimental") && !k.Contains("hotfix")); })
-                        .OrderByDescending(d => d, StringComparer.Ordinal).FirstOrDefault();
-                    if (found != null) return found;
+                    if (Directory.Exists(common)) all.AddRange(Directory.GetDirectories(common, "Proton*").Where(d => File.Exists(Path.Combine(d, "proton"))));
                 }
                 catch { }
-            return null;
+            // (by number: 10.0 is after 9.0; "proton_5" is 5.0 and "proton_513" 5.13)
+            Version Number(string d)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(d), @"^Proton (\d{1,4})\.(\d{1,4})");
+                return m.Success ? new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)) : new Version(0, 0);
+            }
+            bool Exact(string d) { var n = Number(d); return want == "proton" + n.Major + n.Minor || (n.Minor == 0 && want == "proton" + n.Major); }
+            return all.Where(d => { var k = Key(Path.GetFileName(d)); return k.StartsWith(want, StringComparison.Ordinal) || Exact(d) || (want == "protonstable" && Number(d).Major > 0); })
+                .OrderByDescending(Exact).ThenByDescending(Number).ThenBy(d => d, StringComparer.Ordinal).FirstOrDefault();
         }
 
         /// <summary>The Steam Linux Runtime a Proton asks for (toolmanifest.vdf, require_tool_appid): the folder with its

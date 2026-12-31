@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The shared part of the tests (../Shared) against the Windows launcher itself: LauncherExe is an MPFever.exe built from
+       launcher/ with one attribute more, InternalsVisibleTo("MPFever.Tests") (tests/cross_common.py builds both, in a temporary
+       folder). Runs on Windows, and on Mono elsewhere. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>MPFever.Tests</AssemblyName>
+    <RootNamespace>MPFever.Tests</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SharedDir)/*.cs" />
+    <Reference Include="MPFever"><HintPath>$(LauncherExe)</HintPath></Reference>
+    <Reference Include="System.Windows.Forms" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -125,8 +125,8 @@ namespace MPFever
                 case "schinese": case "chinese": case "cn": case "zh": return "zh-CN";
                 case "tchinese": case "tw": return "zh-TW";
             }
-            if (s.StartsWith("zh")) return s.Contains("tw") || s.Contains("hk") || s.Contains("mo") || s.Contains("hant") ? "zh-TW" : "zh-CN";
-            if (s.StartsWith("pt")) return "pt-BR";
+            if (s.StartsWith("zh", StringComparison.Ordinal)) return s.Contains("tw") || s.Contains("hk") || s.Contains("mo") || s.Contains("hant") ? "zh-TW" : "zh-CN";
+            if (s.StartsWith("pt", StringComparison.Ordinal)) return "pt-BR";
             var two = s.Length >= 2 ? s.Substring(0, 2) : s;
             return All.Any(l => l.Code == two) && (s.Length == 2 || s[2] == '-') ? two : null;
         }
@@ -1037,7 +1037,7 @@ namespace MPFever
                 psi.EnvironmentVariables["WINEDLLOVERRIDES"] = "winhttp=n,b;mscoree,mshtml=";
                 psi.EnvironmentVariables["WINEDEBUG"] = "-all";
                 psi.EnvironmentVariables["MPFEVER_DIR"] = GameInstall.WinPath(Dir);
-                if (psi.EnvironmentVariables["MPFEVER_SIGS"] != null) psi.EnvironmentVariables["MPFEVER_SIGS"] = GameInstall.WinPath(psi.EnvironmentVariables["MPFEVER_SIGS"]);
+                if (psi.EnvironmentVariables.ContainsKey("MPFEVER_SIGS")) psi.EnvironmentVariables["MPFEVER_SIGS"] = GameInstall.WinPath(psi.EnvironmentVariables["MPFEVER_SIGS"]);
                 Log.W("Wine: " + psi.FileName + " " + psi.Arguments);
             }
 #if MPF_CROSS
@@ -2510,7 +2510,7 @@ namespace MPFever
                 var s = raw.Trim();
                 string host = s;
                 int port = defaultPort;
-                if (s.StartsWith("["))
+                if (s.StartsWith("[", StringComparison.Ordinal))
                 {
                     int close = s.IndexOf(']');
                     if (close < 0) { host = s.Trim('['); }
@@ -2518,7 +2518,7 @@ namespace MPFever
                     {
                         host = s.Substring(1, close - 1);
                         var rest = s.Substring(close + 1);
-                        if (rest.StartsWith(":") && int.TryParse(rest.Substring(1), out int p)) port = p;
+                        if (rest.StartsWith(":", StringComparison.Ordinal) && int.TryParse(rest.Substring(1), out int p)) port = p;
                     }
                 }
                 else if (s.Count(ch => ch == ':') == 1)
@@ -2937,7 +2937,7 @@ namespace MPFever
             foreach (var line in File.ReadAllLines(vdf))
             {
                 var t = line.Trim();
-                if (!t.StartsWith("\"path\"")) continue;
+                if (!t.StartsWith("\"path\"", StringComparison.Ordinal)) continue;
                 var parts = t.Split('"');
                 if (parts.Length >= 4) yield return parts[3].Replace(@"\\", @"\");
             }
@@ -3115,7 +3115,7 @@ namespace MPFever
                 var steam = SteamPath();
                 var userdata = steam == null ? null : Path.Combine(steam, "userdata");
                 if (userdata != null && Directory.Exists(userdata))
-                    foreach (var u in Directory.GetDirectories(userdata)) r.Add(Path.Combine(u, AppId, "local", "mods"));
+                    foreach (var u in ByName(Directory.GetDirectories(userdata))) r.Add(Path.Combine(u, AppId, "local", "mods"));
             }
             catch { }
             return r;
@@ -3224,9 +3224,13 @@ namespace MPFever
 #if MPF_CROSS
             // (a native game takes MPFever's library from the loader, nothing goes into its folder)
             if (GameFiles.BuildOf(gameDir) is GameBuild gb && (gb == GameBuild.Linux || gb == GameBuild.Mac)) return null;
+            // (Wine finds a WinHTTP.dll too: Windows ignores the case of names)
+            dst = WinePrefix.Insensitive(gameDir, new[] { "winhttp.dll" });
+            // (a link to nothing: File.Exists says yes, reading it fails)
+            if (new FileInfo(dst).LinkTarget != null && new FileInfo(dst).ResolveLinkTarget(true)?.Exists != true) File.Delete(dst);
 #endif
             // a game started by Steam from an MPFever invitation starts MPFever.exe from this path
-            try { File.WriteAllText(Path.Combine(gameDir, "mpfever_path.txt"), Shell.ProgramForGame, Encoding.Unicode); } catch (Exception e) { Log.W("mpfever_path.txt: " + e.Message); }
+            try { Shell.Replace(Path.Combine(gameDir, "mpfever_path.txt"), t => File.WriteAllText(t, Shell.ProgramForGame, Encoding.Unicode)); } catch (Exception e) { Log.W("mpfever_path.txt: " + e.Message); }
             if (!File.Exists(src)) { Log.Warn(L.T("winhttp.dll absent à côté de MPFever.exe : module natif non installé", "winhttp.dll missing next to MPFever.exe: native module not installed")); return "missing"; }
             if (File.Exists(dst))
             {
@@ -3240,7 +3244,7 @@ namespace MPFever
             }
             try
             {
-                File.Copy(src, dst, true);
+                Shell.Replace(dst, t => File.Copy(src, t, true));
                 Log.Ok(L.T("Module natif installé : ", "Native module installed: ") + dst);
                 return null;
             }
@@ -3282,7 +3286,7 @@ namespace MPFever
             var steam = SteamPath();
             var userdata = steam == null ? null : Path.Combine(steam, "userdata");
             if (userdata != null && Directory.Exists(userdata))
-                foreach (var u in Directory.GetDirectories(userdata))
+                foreach (var u in ByName(Directory.GetDirectories(userdata)))
                 {
                     var local = Path.Combine(u, AppId, "local");
                     if (!Directory.Exists(local)) continue;
@@ -3331,6 +3335,10 @@ namespace MPFever
             // installs), a few tries for a folder briefly locked (an antivirus, an indexer), and no half step left behind)
             var old = tmp + ".old" + DateTime.UtcNow.Ticks;
             try { foreach (var o in Directory.GetDirectories(Path.GetDirectoryName(tmp) ?? ".", Path.GetFileName(tmp) + ".old*")) try { Directory.Delete(o, true); } catch { } } catch { }
+#if MPF_CROSS
+            // (a link to nothing: Directory.Exists does not see it, the new copy could not take its place)
+            if (new DirectoryInfo(dst).LinkTarget != null) File.Delete(dst);
+#endif
             void Retry(Action act)
             {
                 for (int k = 0; ; k++)
@@ -3356,6 +3364,17 @@ namespace MPFever
                 throw;
             }
             try { if (Directory.Exists(old)) Directory.Delete(old, true); } catch { }
+        }
+
+        /// <summary>A folder's entries in the order Windows gives them (by name, whatever the case: NTFS, and Wine for the game):
+        /// other systems list them in any order, and of a mod installed twice the launcher would take another copy than the game.</summary>
+        internal static IEnumerable<string> ByName(IEnumerable<string> entries)
+        {
+#if MPF_CROSS
+            return entries.OrderBy(e => e, StringComparer.OrdinalIgnoreCase).ThenBy(e => e, StringComparer.Ordinal);
+#else
+            return entries;
+#endif
         }
 
         internal static void CopyDir(string src, string dst)

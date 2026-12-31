@@ -18,6 +18,7 @@ namespace MPFever
         {
             if (string.IsNullOrEmpty(path)) return path;
             var c = DriveC + "/";
+            if (path.TrimEnd('/') == DriveC) return "C:\\";
             return path.StartsWith(c, StringComparison.Ordinal) ? "C:\\" + path.Substring(c.Length).Replace('/', '\\') : GameInstall.WinPath(path);
         }
 

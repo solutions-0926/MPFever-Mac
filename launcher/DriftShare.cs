@@ -118,8 +118,8 @@ namespace MPFever
         {
             if (string.IsNullOrEmpty(name) || name != Path.GetFileName(name) || name.Contains("..") || name.IndexOfAny(Shell.BadNameChars) >= 0) return false;
             var n = name.ToLowerInvariant();
-            if (!(n.EndsWith(".txt") || n.EndsWith(".log"))) return false;
-            return n.StartsWith("sdump_drift_c") || n.StartsWith("sdump_epochs_c") || n.StartsWith("drift_") || n.StartsWith("ids_") || n.StartsWith("vdump_drift_")
+            if (!(n.EndsWith(".txt", StringComparison.Ordinal) || n.EndsWith(".log", StringComparison.Ordinal))) return false;
+            return n.StartsWith("sdump_drift_c", StringComparison.Ordinal) || n.StartsWith("sdump_epochs_c", StringComparison.Ordinal) || n.StartsWith("drift_", StringComparison.Ordinal) || n.StartsWith("ids_", StringComparison.Ordinal) || n.StartsWith("vdump_drift_", StringComparison.Ordinal)
                 || n == "mod_tail.log" || n == "left.txt";
         }
 

@@ -2677,7 +2677,8 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
                 Check(!GameInstall.NotSteamCopy(@"E:\SteamLibrary\steamapps\common\Transport Fever 3"), "game folder: a Steam library's copy is Steam's");
                 Check(!GameInstall.NotSteamCopy(@"C:\Program Files (x86)\Steam\steamapps\common\Transport Fever 3\"), "game folder: Steam's own library too");
                 Check(GameInstall.NotSteamCopy(game), "game folder: a GOG folder is not Steam's");
-                Check(GameInstall.GogDirs().Any(d => d.EndsWith(Path.Combine("GOG Games", "Transport Fever 3"))), "game folder: GOG's usual folder looked at");
+                // (GOG has no Mac version: the usual places there are Applications and the bottles)
+                Check(Path.DirectorySeparatorChar == '/' && Directory.Exists("/Applications") || GameInstall.GogDirs().Any(d => d.EndsWith(Path.Combine("GOG Games", "Transport Fever 3"))), "game folder: GOG's usual folder looked at");
                 Environment.SetEnvironmentVariable("MPFEVER_GAMEDIR", game);
                 Check(GameInstall.FindGameDir() == game, "game folder: MPFEVER_GAMEDIR used");
                 Environment.SetEnvironmentVariable("MPFEVER_GAMEDIR", null);

@@ -237,8 +237,17 @@ namespace MPFever
         internal static string DllOverrides(string already)
         {
             const string ours = "winhttp=n,b";
-            var kept = (already ?? "").Split(';').Where(x => x.Trim() != "" && !x.Split('=')[0].Split(',').Any(n => n.Trim().Equals("winhttp", StringComparison.OrdinalIgnoreCase)));
-            return string.Join(";", kept.Concat(new[] { ours }));
+            // ("a,winhttp=n": the rule stays for the others; Wine also takes "*winhttp" and "winhttp.dll")
+            bool Mine(string n) => System.Text.RegularExpressions.Regex.IsMatch(n, @"^\s*\*?winhttp(\.dll)?\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            var kept = new List<string>();
+            foreach (var x in (already ?? "").Split(';'))
+            {
+                int eq = x.IndexOf('=');
+                var names = (eq < 0 ? x : x.Substring(0, eq)).Split(',').Where(n => n.Trim() != "" && !Mine(n)).ToList();
+                if (names.Count > 0) kept.Add(string.Join(",", names) + (eq < 0 ? "" : x.Substring(eq)));
+            }
+            kept.Add(ours);
+            return string.Join(";", kept);
         }
 
         /// <summary>The launcher's arguments (Windows' quoting) one by one.</summary>

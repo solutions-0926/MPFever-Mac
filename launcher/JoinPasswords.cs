@@ -23,7 +23,7 @@ namespace MPFever
             var l = NetAddr.Parse(spec ?? "", defaultPort);
             if (l.Count == 0) return null;
             var h = (l[0].Key ?? "").Trim().ToLowerInvariant();
-            if (h.StartsWith("[") && h.EndsWith("]")) h = h.Substring(1, h.Length - 2);
+            if (h.StartsWith("[", StringComparison.Ordinal) && h.EndsWith("]", StringComparison.Ordinal)) h = h.Substring(1, h.Length - 2);
             if (h.Length == 0) return null;
             if (h.Contains(":")) h = "[" + h + "]";
             return h + ":" + l[0].Value.ToString(CultureInfo.InvariantCulture);

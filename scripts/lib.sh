@@ -102,7 +102,7 @@ publish() {
 core_tests() {
     if [ -d "$ROOT/desktop/MPFever.Tests" ]; then
         step "tests of the shared core"
-        dotnet test "$ROOT/desktop/MPFever.Tests" -c Release --artifacts-path "$BUILD/dotnet-tests" "-m:$JOBS"
+        dotnet run --project "$ROOT/desktop/MPFever.Tests" -c Release --artifacts-path "$BUILD/dotnet-tests" "-p:MaxCpuCount=$JOBS" -- platform
     fi
 }
 
