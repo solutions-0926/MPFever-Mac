@@ -32,16 +32,31 @@ namespace MPFever
     /// own files (mpfever_settings.txt, logs) are kept. autoupdate=0 in mpfever_settings.txt turns the check off.</summary>
     static class Updater
     {
+#if MPF_CROSS
+        public static readonly string Repo = UpdateUnix.Repo;
+        public static readonly string ReleasesPage = "https://github.com/" + Repo + "/releases";
+        static readonly string Api =
+#else
         public const string Repo = "dkdknight/MPFever";
         public const string ReleasesPage = "https://github.com/" + Repo + "/releases";
-        const string Api = "https://api.github.com/repos/" + Repo + "/releases?per_page=30";
+        const string Api =
+#endif
+            "https://api.github.com/repos/" + Repo + "/releases?per_page=30";
         /// <summary>How long the start of the game waits at most for GitHub's answer.</summary>
         public const int CheckTimeoutMs = 6000;
         const string OldDirName = ".update_old";
         /// <summary>Files of the player that an update never replaces.</summary>
         static readonly HashSet<string> Keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "mpfever_settings.txt", "mpfever_server.properties" };
 
+#if MPF_CROSS
+        public static string AppDir => UpdateUnix.Into;
+        static string Setting => !UpdateUnix.CanWrite && Asked != "0" ? "notify" : Asked;
+        static string Package => UpdateUnix.Package;
+#else
         public static string AppDir => AppDomain.CurrentDomain.BaseDirectory;
+        static string Setting => Asked;
+        static string Package => null;
+#endif
         static string TempDir => Path.Combine(Path.GetTempPath(), "mpfever_update");
 
         /// <summary>How often a launcher that stays open asks GitHub again (a release published meanwhile is installed when the
@@ -50,14 +65,14 @@ namespace MPFever
 
         /// <summary>autoupdate in mpfever_settings.txt: 1 (default) installs a new release by itself, "ask" offers it in a
         /// window first, 0 turns the check off.</summary>
-        static string Setting => MainForm.LoadSettings().TryGetValue("autoupdate", out var v) ? v.Trim().ToLowerInvariant() : "1";
+        static string Asked => MainForm.LoadSettings().TryGetValue("autoupdate", out var v) ? v.Trim().ToLowerInvariant() : "1";
         public static bool Enabled => Setting != "0" && Setting != "notify";
         public static bool Ask => Setting == "ask";
         /// <summary>autoupdate=notify (the Docker server): the release is looked for and announced in the log, never installed (the image is updated instead).</summary>
         public static bool Notify => Setting == "notify";
 
         /// <summary>MPFever.exe runs from an unpacked release (mod\mpfever_1 next to it), not from a build folder.</summary>
-        public static bool InReleaseFolder => File.Exists(Path.Combine(AppDir, "mod", "mpfever_1", "mod.json"));
+        public static bool InReleaseFolder => File.Exists(Path.Combine(Shell.ProgramDir, "mod", "mpfever_1", "mod.json"));
 
         // ---------------------------------------------------------------- versions
 
@@ -86,8 +101,9 @@ namespace MPFever
         static string Str(Dictionary<string, object> d, string k) => Get(d, k) as string ?? "";
 
         /// <summary>From GitHub's list of releases: the newest published one (no draft, no pre-release) that has an
-        /// MPFever zip, when it is newer than <paramref name="current"/>; else null.</summary>
-        public static UpdateInfo Newest(string json, string current, bool server = false)
+        /// MPFever zip, when it is newer than <paramref name="current"/>; else null. package: the one file looked for, by its exact
+        /// name (Linux, macOS); a release without it is left out.</summary>
+        public static UpdateInfo Newest(string json, string current, bool server = false, string package = null)
         {
             var cur = ParseVersion(current) ?? new[] { 0 };
             if (!(Json.Parse(json) is List<object> releases)) return null;
@@ -98,7 +114,8 @@ namespace MPFever
                 if (Get(r, "draft") is bool draft && draft) continue;
                 if (Get(r, "prerelease") is bool pre && pre) continue;
                 var zips = (Get(r, "assets") as List<object> ?? new List<object>()).OfType<Dictionary<string, object>>().Where(a =>
-                    Str(a, "name").StartsWith("MPFever", StringComparison.OrdinalIgnoreCase) && Str(a, "name").EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                    (package != null ? Str(a, "name") == package
+                        : Str(a, "name").StartsWith("MPFever", StringComparison.OrdinalIgnoreCase) && Str(a, "name").EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                     && Str(a, "browser_download_url").StartsWith("https://", StringComparison.OrdinalIgnoreCase)).ToList();
                 // the players' archive, or the dedicated server's (MPFever-<version>-server.zip, the same files plus the
                 // server's) for a server; GitHub lists the server's first ("-" sorts before ".")
@@ -107,8 +124,8 @@ namespace MPFever
                 // 0.9.0's release also held MPFever-0.9.0-relay-win-x64.zip, which GitHub lists first ("-" sorts before "."), and every
                 // 0.8.17 took it for the players' archive ("MPFever.exe is missing from the update", 2026-11-18). Else, as before, the first
                 // zip, the relay's left out. MPFEVER_UPDATEEXACT=0: the first zip, as before
-                Dictionary<string, object> zip = null;
-                if (Environment.GetEnvironmentVariable("MPFEVER_UPDATEEXACT") != "0")
+                Dictionary<string, object> zip = package != null ? zips.FirstOrDefault() : null;
+                if (package == null && Environment.GetEnvironmentVariable("MPFEVER_UPDATEEXACT") != "0")
                 {
                     var tagV = ParseVersion(Str(r, "tag_name")) ?? ParseVersion(Str(r, "name"));
                     if (tagV != null)
@@ -160,7 +177,7 @@ namespace MPFever
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             using (var resp = req.GetResponse())
             using (var r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                return Newest(r.ReadToEnd(), MainForm.Version, MainForm.ServerMode);
+                return Newest(r.ReadToEnd(), MainForm.Version, MainForm.ServerMode, Package);
         }
 
         /// <summary>Downloads the update, puts its files into MPFever's folder (see <see cref="Install"/>).
@@ -175,7 +192,11 @@ namespace MPFever
             Download(u, zip, progress);
             installing?.Invoke();
             var files = Path.Combine(work, "files");
+#if MPF_CROSS
+            UpdateUnix.Unpack(zip, files, Shell.IsMac);
+#else
             Unpack(zip, files);
+#endif
             Install(files, AppDir);
             Log.Ok(F("MPFever {0} installé : redémarrage", "MPFever {0} installed: restarting", u.Version));
         }

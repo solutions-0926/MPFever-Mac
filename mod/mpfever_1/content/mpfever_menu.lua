@@ -11,6 +11,10 @@
 
 local IO = package.loaded.io
 local DIR = os.getenv("MPFEVER_DIR")
+if IO and DIR and DIR:sub(1, 1) == "/" then      -- (a native Linux or macOS game, see C.unixIO of mpfever_common.lua)
+	local io = IO
+	IO = setmetatable({ open = function(name, mode) return io.open((tostring(name):gsub(string.char(92), "/")), mode) end }, { __index = io })
+end
 if not (IO and DIR and DIR ~= "") then return {} end
 
 local BS, NL, TAB = string.char(92), string.char(10), string.char(9)
