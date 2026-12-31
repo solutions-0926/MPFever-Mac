@@ -46,7 +46,11 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     command's layout differs from the Windows build and has to be worked out for itself.
   * A place for the hash seed, `10473fe68`, matches the old one but for an offset. It has not been tried.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
-    for the game; it has **not** run in the real game yet.
+    for the game.
+  * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed
+    Vulkan Portability library doesn't implement the VK_KHR_surface extension". The crash dump lists the game's `libvulkan` but no
+    MoltenVK. This build finds its graphics driver only when it is started in another way than directly; how is not known yet.
+    The launcher starts the game directly too, so it probably meets the same.
 
 This library itself has not been loaded into the real Mac game; the facts above come from those probes.
 

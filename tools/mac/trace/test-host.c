@@ -1,5 +1,6 @@
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 typedef unsigned long u64;
@@ -32,6 +33,7 @@ int main(void)
     for (u64 i = 0; i < 4; i++) pthread_create(&t[i], 0, work, (void*)i);
     for (int i = 0; i < 4; i++) pthread_join(t[i], 0);
     usleep(1500000);
+    printf("host sees %s\n", getenv("VK_DRIVER_FILES") ? getenv("VK_DRIVER_FILES") : "no driver");
     printf("wrong results: %d\n", g_wrong);
     return g_wrong ? 1 : 0;
 }
