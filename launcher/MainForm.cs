@@ -4261,7 +4261,13 @@ namespace MPFever
                 }) { IsBackground = true, Name = "Steam host" }.Start();
             }
             int gen = sessionGen;
-            new Thread(() => HostLoop(gen)) { IsBackground = true, Name = "Host loop" }.Start();
+            new Thread(() =>
+            {
+                try { HostLoop(gen); }
+                // (the session ended during one of its passes, its game and its name are gone: the loop had nothing left to do, but
+                // the exception ended MPFever itself, a dedicated server before its game was closed)
+                catch (Exception e) when (gen != sessionGen) { Log.W("host loop: ended with its session (" + e.GetType().Name + ")"); }
+            }) { IsBackground = true, Name = "Host loop" }.Start();
         }
 
         void StartClient(string name, string host, int port, bool launch, GameLink existing = null, string password = null)
