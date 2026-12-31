@@ -175,11 +175,14 @@ namespace MPFever
         /// MPFever.exe away from its archive's folder, an old winhttp.dll stayed in the game's folder with hooks off, and the towns
         /// drifted every 3 minutes (13 resynchronisations) while his own warning went unseen. Said to everyone, once per player.
         /// A hello without "nat" (an older mod): nothing. MPFEVER_NATIVECHECK=0: not said</summary>
-        internal static string NativeProblem(string who, string payload)
+        internal static string NativeProblem(string who, string payload, bool native = false)
         {
             var h = LuaLit.Parse(payload) as Dictionary<object, object>;
             var nat = h != null && h.TryGetValue("nat", out var v) ? v as string : null;
             if (nat != "off" && nat != "none") return null;
+            // (a native game has no engine hooks yet, wherever MPFever.exe was started from: the native module says so in its log)
+            if (native) return F("Le jeu de {0} n'a pas les corrections de MPFever dans le moteur (jeu Mac natif : pas encore faites) : des resynchronisations sont probables.",
+                "{0}'s game does not have MPFever's fixes in the engine (native Mac game: not made yet): resynchronisations are likely.", who);
             return F("Le module natif de MPFever ne tourne pas sur le jeu de {0} (MPFever.exe lancé hors du dossier de son archive ?) : ce jeu va dériver des autres. {0}, extrayez toute l'archive MPFever dans un dossier et lancez MPFever.exe depuis ce dossier.",
                 "MPFever's native module does not run on {0}'s game (MPFever.exe started away from its archive's folder?): that game will drift away from the others. {0}, please extract the whole MPFever archive into one folder and start MPFever.exe from there.", who);
         }
@@ -248,6 +251,8 @@ namespace MPFever
             catch { }
         }
 
+        /// <summary>The players let in with a native game (see Sim).</summary>
+        static readonly HashSet<string> nativeGuests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> nativeWarned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void WarnNative(string who, string payload)
@@ -255,7 +260,9 @@ namespace MPFever
             if (Environment.GetEnvironmentVariable("MPFEVER_NATIVECHECK") == "0") return;
             try
             {
-                var text = NativeProblem(BaseName(who ?? ""), payload);
+                var id = BaseName(who ?? "");
+                bool native; lock (nativeGuests) native = nativeGuests.Contains(id);
+                var text = NativeProblem(id, payload, native || (Sim.Own != Sim.Windows && id == BaseName(hostName ?? "")));
                 if (text == null) return;
                 lock (nativeWarned) if (!nativeWarned.Add(BaseName(who ?? ""))) return;
                 Log.Err(text);

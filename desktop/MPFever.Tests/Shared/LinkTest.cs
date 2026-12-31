@@ -102,7 +102,7 @@ namespace MPFever.Tests
         public static int Join(int port, string hostSim)
         {
             string v = "[\"v\"]=" + LuaLit.Quote(MainForm.Version), pw = ",[\"pw\"]=" + LuaLit.Quote(Password);
-            if (hostSim != Sim.Own)
+            if (!Sim.Together(hostSim, Sim.Own))
             {
                 // the host plays another build of the game: refused, and told so
                 Dictionary<object, object> why = null;
@@ -117,6 +117,8 @@ namespace MPFever.Tests
             }
             Shared.Check(Ask(port, "{[\"v\"]=\"0.1.2\"" + pw + "}") == "version", "host: another version is refused");
             Shared.Check(Ask(port, "{" + v + pw + ",[\"sim\"]=\"linux-x64\"}") == "sim", "host: a native Linux game is refused");
+            Shared.Check(Ask(port, "{" + v + ",[\"sim\"]=\"macos-arm64\"}") == "password", "host: the native Mac game is not refused for its build (asked for the password)");
+            Shared.Check(Ask(port, "{" + v + pw + ",[\"sim\"]=\"macos-x64\"}") == "sim", "host: a Mac build nobody knows is refused");
             Shared.Check(Ask(port, "{" + v + "}") == "password", "host: no password is refused");
 
             Dictionary<object, object> denied = null;
@@ -143,7 +145,7 @@ namespace MPFever.Tests
                     c.Received += m =>
                     {
                         var t = LuaLit.Parse(m.Payload) as Dictionary<object, object>;
-                        if (m.Kind == "welcome") { if (Sim.Of(t) == Sim.Own && (string)t["v"] == MainForm.Version) you = (string)t["you"]; }
+                        if (m.Kind == "welcome") { if (Sim.Of(t) == hostSim && (string)t["v"] == MainForm.Version) you = (string)t["you"]; }
                         else if (m.Kind == "act") inbox.Take(m);
                         else if (m.Kind == "how") how = m.Payload;
                         else if (m.Kind == "resync_bin") { parts = parts ?? new byte[(int)(double)t["n"]][]; parts[(int)(double)t["i"]] = m.Data; sha = (string)t["sha"]; }

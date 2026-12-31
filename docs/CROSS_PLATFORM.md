@@ -44,7 +44,8 @@ MPFever starts Proton as Steam does. If Steam should start it instead, use this 
 | macOS (CrossOver) + Windows or Linux | should be; Rosetta computes SSE2 as x86-64 does, unverified for this game | the launcher's part only | **no** |
 | Linux native + Linux native | same build: possible, hooks off | launcher's part only | **no** |
 | macOS native + macOS native | same build: possible, hooks off | launcher's part only | **no** |
-| any native build + the Windows build, or Linux native + macOS native | **no**: refused at the door | the refusal is tested | does not apply |
+| macOS native + Windows | **unknown**: let together as a test, with a warning (`MPFEVER_MIXSIM=0` refuses); hooks off on the Mac | the launchers with each other, the Mac's build only named | **no** |
+| Linux native + the Windows build, or Linux native + macOS native | **no**: refused at the door | the refusal is tested | does not apply |
 
 ## Porting matrix
 

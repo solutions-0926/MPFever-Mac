@@ -296,7 +296,7 @@ namespace MPFever
             reason = null;
             string extra = "";
             if (S("v") != MainForm.Version) { reason = "version"; extra = ",[\"v\"]=" + LuaLit.Quote(MainForm.Version); }
-            else if (Sim.Of(t) != Sim.Own) { reason = "sim"; extra = ",[\"sim\"]=" + LuaLit.Quote(Sim.Own); }
+            else if (!Sim.Together(Sim.Of(t), Sim.Own)) { reason = "sim"; extra = ",[\"sim\"]=" + LuaLit.Quote(Sim.Own); }
             else if (Password != "" && S("pw") != Password) reason = "password";
             else if (others >= MaxPlayers) { reason = "full"; extra = ",[\"max\"]=" + MaxPlayers; }
             return reason == null ? null : "{[\"reason\"]=" + LuaLit.Quote(reason) + extra + "}";
@@ -1443,11 +1443,13 @@ namespace MPFever
         }
 
         /// <summary>A player's own game as host: a guest on another version is refused (the "denied" payload), else null.</summary>
-        internal static string VersionAdmit(string joinPayload)
+        internal static string VersionAdmit(string joinPayload, string who = null)
         {
             var t = LuaLit.Parse(joinPayload ?? "") as Dictionary<object, object>;
+            if (who != null) lock (nativeGuests) { if (Sim.Of(t) != Sim.Windows) nativeGuests.Add(BaseName(who)); else nativeGuests.Remove(BaseName(who)); }
             var v = t != null && t.TryGetValue("v", out var vo) && vo is string vs ? vs : "";
             if (v == Version && Sim.Of(t) == Sim.Own) return null;
+            if (v == Version && Sim.Together(Sim.Of(t), Sim.Own)) { Log.Warn(Sim.MixedText); return null; }
             if (v == Version) { Log.Warn(F("Un joueur a été refusé : il a {0}.", "A player was refused: they have {0}.", Sim.Name(Sim.Of(t)))); return Sim.Denied; }
             Log.Warn(F("Un joueur avec MPFever {0} a été refusé : cette partie utilise {1}.", "A player with MPFever {0} was refused: this game runs {1}.", v == "" ? "?" : v, Version));
             return "{[\"reason\"]=\"version\",[\"v\"]=" + LuaLit.Quote(Version) + "}";

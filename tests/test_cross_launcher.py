@@ -106,7 +106,7 @@ def play(host, player, tmp, title, env_h, env_p, sim="win-x64"):
                 show(p.stdout.decode("utf-8", "replace"), "player")
                 if p.returncode and b"FAIL" not in p.stdout:
                     check(False, "the player's program ended by itself")
-                if sim != "win-x64":
+                if sim == "linux-x64":
                     return
                 h.wait(20)
         except subprocess.TimeoutExpired as e:
@@ -117,7 +117,7 @@ def play(host, player, tmp, title, env_h, env_p, sim="win-x64"):
                 h.wait()
             out.seek(0)
             text = out.read().decode("utf-8", "replace")
-            if sim == "win-x64":
+            if sim != "linux-x64":
                 show(text, "host")
                 if h.returncode and "FAIL" not in text:
                     check(False, "the host's program ended by itself (%s)" % h.returncode)
@@ -179,6 +179,7 @@ def main():
         if win:
             play(cross, win, tmp, "Linux hosts, Windows plays", eh, ep)
             play(win, cross, tmp, "Windows hosts, Linux plays", eh, ep)
+        play(cross, win or cross, tmp, "the native Mac game hosts, Windows plays", eh, ep, "macos-arm64")
         play(cross, win or cross, tmp, "a native Linux game hosts", eh, ep, "linux-x64")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

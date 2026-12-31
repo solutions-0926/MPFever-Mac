@@ -69,7 +69,7 @@ This repository adds a launcher for Linux and macOS, with the same functions as 
 | | Package | The game |
 |---|---|---|
 | Linux (x64) | `MPFever-Linux-x64.tar.gz` | from Steam with **Proton** (the game's Properties > Compatibility; start it once from Steam first), or GOG / Epic through Heroic |
-| Mac, Apple Silicon | `MPFever-macOS-arm64.dmg` | the native Mac version from Steam: experimental, not with players on Windows yet |
+| Mac, Apple Silicon | `MPFever-macOS-arm64.dmg` | the native Mac version from Steam: experimental; with players on Windows as a test only, resynchronisations are likely |
 | Mac, Intel | `MPFever-macOS-x64.dmg` | the same |
 
 1. Linux: unpack the archive and start `MPFever`. Mac: open the `.dmg`, drag MPFever to Applications and start it there. The packages are not notarised by Apple, so macOS refuses the first start: System Settings > Privacy & Security > **Open Anyway**.

@@ -2146,6 +2146,45 @@
       "zh-CN": "邀请",
       "zh-TW": "邀請"
     },
+    "Test: Mac and Windows in the same session. Nobody knows yet whether both games compute the same world: resynchronisations are likely. Do not play with a savegame that matters to you.": {
+      "de": "Test: Mac und Windows in derselben Partie. Noch weiß niemand, ob beide Spiele dieselbe Welt berechnen: Neusynchronisierungen sind wahrscheinlich. Spiele nicht mit einem Spielstand, der dir wichtig ist.",
+      "es": "Prueba: Mac y Windows en la misma partida. Nadie sabe aún si ambos juegos calculan el mismo mundo: son probables las resincronizaciones. No juegues con una partida guardada importante.",
+      "it": "Prova: Mac e Windows nella stessa partita. Nessuno sa ancora se i due giochi calcolano lo stesso mondo: sono probabili risincronizzazioni. Non giocare con un salvataggio importante.",
+      "nl": "Test: Mac en Windows in dezelfde sessie. Niemand weet nog of beide spellen dezelfde wereld berekenen: hersynchronisaties zijn waarschijnlijk. Speel niet met een belangrijke savegame.",
+      "pl": "Test: Mac i Windows w tej samej sesji. Nikt jeszcze nie wie, czy obie gry obliczają ten sam świat: ponowne synchronizacje są prawdopodobne. Nie graj na ważnym zapisie.",
+      "pt-BR": "Teste: Mac e Windows na mesma sessão. Ninguém sabe ainda se os dois jogos calculam o mesmo mundo: ressincronizações são prováveis. Não jogue com um save importante.",
+      "ru": "Тест: Mac и Windows в одной сессии. Пока неизвестно, вычисляют ли обе игры один и тот же мир: вероятны повторные синхронизации. Не играйте на важном сохранении.",
+      "ja": "テスト: Mac と Windows の混在セッションです。両方のゲームが同じ世界を計算するかはまだ分かっておらず、再同期が起こる可能性が高いです。大切なセーブデータでは遊ばないでください。",
+      "ko": "테스트: 같은 세션에 Mac과 Windows가 함께 있습니다. 두 게임이 같은 세계를 계산하는지 아직 알 수 없으므로 재동기화가 일어날 수 있습니다. 중요한 저장 파일로 플레이하지 마세요.",
+      "zh-CN": "测试：Mac 和 Windows 处于同一会话。目前尚不清楚两个版本的游戏是否计算出相同的世界：很可能会重新同步。请勿使用重要的存档。",
+      "zh-TW": "測試：Mac 與 Windows 處於同一工作階段。目前尚不清楚兩個版本的遊戲是否計算出相同的世界：很可能會重新同步。請勿使用重要的存檔。"
+    },
+    "{0}'s game does not have MPFever's fixes in the engine (native Mac game: not made yet): resynchronisations are likely.": {
+      "de": "Im Spiel von {0} fehlen MPFevers Korrekturen in der Engine (natives Mac-Spiel: noch nicht umgesetzt): Neusynchronisierungen sind wahrscheinlich.",
+      "es": "El juego de {0} no tiene las correcciones de MPFever en el motor (juego nativo de Mac: aún no hechas): son probables las resincronizaciones.",
+      "it": "Il gioco di {0} non ha le correzioni di MPFever nel motore (gioco Mac nativo: non ancora fatte): sono probabili risincronizzazioni.",
+      "nl": "Het spel van {0} heeft MPFevers correcties in de engine niet (native Mac-spel: nog niet gemaakt): hersynchronisaties zijn waarschijnlijk.",
+      "pl": "Gra gracza {0} nie ma poprawek MPFever w silniku (natywna gra na Maca: jeszcze niegotowe): ponowne synchronizacje są prawdopodobne.",
+      "pt-BR": "O jogo de {0} não tem as correções do MPFever no motor (jogo nativo de Mac: ainda não feitas): ressincronizações são prováveis.",
+      "ru": "В игре {0} нет исправлений MPFever в движке (нативная игра для Mac: ещё не сделаны): вероятны повторные синхронизации.",
+      "ja": "{0} のゲームにはエンジンへの MPFever の修正がありません (Mac ネイティブ版: 未対応)。再同期が起こる可能性が高いです。",
+      "ko": "{0}의 게임에는 엔진에 대한 MPFever 수정이 없습니다(네이티브 Mac 게임: 아직 미구현). 재동기화가 일어날 수 있습니다.",
+      "zh-CN": "{0} 的游戏没有 MPFever 的引擎修正（原生 Mac 游戏：尚未完成）：很可能会重新同步。",
+      "zh-TW": "{0} 的遊戲沒有 MPFever 的引擎修正（原生 Mac 遊戲：尚未完成）：很可能會重新同步。"
+    },
+    "Native Mac version of the game: with other Macs or with Windows, this is still a test. Everybody needs this same MPFever.": {
+      "de": "Native Mac-Version des Spiels: Mit anderen Macs oder mit Windows ist das noch ein Test. Alle brauchen genau dieses MPFever.",
+      "es": "Versión nativa del juego para Mac: con otros Mac o con Windows todavía es una prueba. Todos necesitan este mismo MPFever.",
+      "it": "Versione Mac nativa del gioco: con altri Mac o con Windows è ancora una prova. Tutti devono avere questo stesso MPFever.",
+      "nl": "Native Mac-versie van het spel: met andere Macs of met Windows is dit nog een test. Iedereen heeft precies deze MPFever nodig.",
+      "pl": "Natywna wersja gry na Maca: z innymi Macami lub z Windows to wciąż test. Wszyscy potrzebują dokładnie tego samego MPFever.",
+      "pt-BR": "Versão nativa do jogo para Mac: com outros Macs ou com Windows, isto ainda é um teste. Todos precisam deste mesmo MPFever.",
+      "ru": "Нативная версия игры для Mac: игра с другими Mac или с Windows — пока тест. Всем нужна эта же версия MPFever.",
+      "ja": "Mac ネイティブ版のゲームです。ほかの Mac や Windows とのプレイはまだテスト段階です。全員が同じ MPFever を使う必要があります。",
+      "ko": "네이티브 Mac 버전 게임입니다. 다른 Mac이나 Windows와의 플레이는 아직 테스트입니다. 모두 같은 MPFever가 필요합니다.",
+      "zh-CN": "游戏的原生 Mac 版本：与其他 Mac 或 Windows 一起玩仍是测试。所有人都需要相同的 MPFever。",
+      "zh-TW": "遊戲的原生 Mac 版本：與其他 Mac 或 Windows 一起玩仍是測試。所有人都需要相同的 MPFever。"
+    },
     "Invite Steam friends": {
       "de": "Steam-Freunde einladen",
       "es": "Invitar a amigos de Steam",

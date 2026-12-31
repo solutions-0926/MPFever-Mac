@@ -290,7 +290,10 @@ namespace MPFever
             if (Problem != null) { Log.Err(Problem); return; }
             Log.W("The game is started with: " + Kind + " (" + Program + ")");
             Bottles.StartSteam(this);
-            if (!WindowsGame)
+            if (Sim == MPFever.Sim.Mac)
+                Log.Warn(L.T("Version Mac native du jeu : avec d'autres Mac ou avec Windows, c'est encore un test. Tout le monde doit avoir cette même MPFever.",
+                             "Native Mac version of the game: with other Macs or with Windows, this is still a test. Everybody needs this same MPFever."));
+            else if (!WindowsGame)
                 Log.Warn(L.T("C'est la version native du jeu. Elle ne calcule pas comme la version Windows, et le module natif de MPFever n'a pas encore d'adresses vérifiées pour elle : expérimental, et seulement avec des joueurs qui ont la même version native.",
                              "This is the native version of the game. It does not compute as the Windows version does, and MPFever's native module has no checked addresses for it yet: experimental, and only with players who have the same native version.")
                     + (Shell.IsMac ? "" : " " + L.T("Pour jouer avec Windows, choisissez Proton dans Steam (Propriétés > Compatibilité).", "To play with Windows, choose Proton in Steam (Properties > Compatibility).")));

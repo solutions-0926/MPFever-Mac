@@ -4147,7 +4147,7 @@ namespace MPFever
             // (0.6: then the host's ban list, a free place in a public game and the host's answer to every arrival, when its game
             // options ask for them: PublicGames.cs; none of them by default. MPFEVER_ANYVERSION=1 skips the version check only: the
             // ban list, the places and the host's answer still hold, else a banned player came in with that switch)
-            else { var r = relay; relay.Admit = HostAdmit(Environment.GetEnvironmentVariable("MPFEVER_ANYVERSION") == "1", m => VersionAdmit(m.Payload), p => PublicAdmit(r, p)); }
+            else { var r = relay; relay.Admit = HostAdmit(Environment.GetEnvironmentVariable("MPFEVER_ANYVERSION") == "1", m => VersionAdmit(m.Payload, m.From), p => PublicAdmit(r, p)); }
             relay.Joined += p =>
             {
                 Log.Ok(F("{0} a rejoint la session", "{0} joined the session", p.Name));
@@ -4559,7 +4559,12 @@ namespace MPFever
                             return;
                         }
                         // (another build of the game, which does not compute the same world: see Sim)
-                        if (Sim.Of(w) != Sim.Own && Environment.GetEnvironmentVariable("MPFEVER_ANYVERSION") != "1")
+                        if (Sim.Of(w) != Sim.Own && Sim.Together(Sim.Of(w), Sim.Own))
+                        {
+                            Log.Warn(Sim.MixedText);
+                            game.AppendChat(0, UnixNow(), "msg", "MPFever", Sim.MixedText);
+                        }
+                        else if (Sim.Of(w) != Sim.Own && Environment.GetEnvironmentVariable("MPFEVER_ANYVERSION") != "1")
                         {
                             clientCancelled = true;
                             var text = Sim.Text(Sim.Of(w));

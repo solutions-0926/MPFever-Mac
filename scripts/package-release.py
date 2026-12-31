@@ -477,7 +477,7 @@ def notes(v, found, infos, missing):
               "- the start of Transport Fever 3 on Linux and macOS;",
               "- a real multiplayer session, with or without players on Windows;",
               "- savegames, resynchronisation and mods in the real game on these systems.", "",
-              "The native Mac version cannot play with players on Windows yet; MPFever refuses it."]
+              "The native Mac version with players on Windows is a test: both need this same release, resynchronisations are likely."]
     for n in (MAC_ARM, MAC_X64):
         if n in infos and "notarised" not in infos[n]["signed"]:
             l += ["", "The macOS applications are signed ad hoc, without Apple's notarisation: at the first start, allow them in System Settings > Privacy & Security (\"Open Anyway\")."]
