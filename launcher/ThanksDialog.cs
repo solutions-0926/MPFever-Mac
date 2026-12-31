@@ -80,7 +80,7 @@ namespace MPFever
 
         internal static void Open(string url)
         {
-            try { Process.Start(url); }
+            try { Shell.OpenUrl(url); }
             catch (Exception ex) { Log.W(ex.Message); }
         }
     }

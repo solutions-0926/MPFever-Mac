@@ -77,7 +77,7 @@ def two_literals(s, i, literal, quotes):
 
 def code_keys():
     keys = {}
-    for f in sorted((ROOT / "launcher").glob("*.cs")):
+    for f in sorted((ROOT / "launcher").glob("*.cs")) + sorted(f for d in ("MPFever.Core", "MPFever.App") for f in (ROOT / "desktop" / d).rglob("*.cs") if not {"obj", "bin"} & set(f.parts)):
         s = re.sub(r"(?m)^\s*//.*$", "", f.read_text(encoding="utf-8"))   # comments
         for m in re.finditer(r"(?<![\w.])(?:L\.)?[TF]\(", s):
             en = two_literals(s, m.end(), cs_literal, '"')

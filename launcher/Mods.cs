@@ -446,9 +446,20 @@ namespace MPFever
                 catch { }
                 Add(ModioStoragePath(Path.Combine(localAppData, "mod.io", "globalsettings.json")));
             }
+#if MPF_CROSS
+            Add(pub == null || pub.IndexOf('\\') >= 0 ? (pub ?? @"C:\Users\Public").TrimEnd('\\') + @"\mod.io" : Path.Combine(pub, "mod.io"));
+#else
             Add(Path.Combine(pub ?? @"C:\Users\Public", "mod.io"));
+#endif
             return r;
         }
+
+        /// <summary>A folder as mod.io's settings name it (E:\...), where this system has it.</summary>
+#if MPF_CROSS
+        static string OnThisSystem(string dir) => GameRuntime.Current.Prefix?.ToHost(dir) ?? dir;
+#else
+        static string OnThisSystem(string dir) => dir;
+#endif
 
         static readonly Regex StorageRx = new Regex("\"RootLocalStoragePath\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
 
@@ -462,7 +473,7 @@ namespace MPFever
                 var m = StorageRx.Match(File.ReadAllText(file));
                 if (!m.Success) return null;
                 var v = Regex.Replace(m.Groups[1].Value, @"\\(.)", x => x.Groups[1].Value == "n" ? "\n" : x.Groups[1].Value == "t" ? "\t" : x.Groups[1].Value).Trim();
-                if (v == "" || !Path.IsPathRooted(v) || v.StartsWith("\\") && !v.StartsWith("\\\\")) return null;
+                if (v == "" || !Path.IsPathRooted(v) && !Regex.IsMatch(v, @"^[A-Za-z]:[\\/]") || v.StartsWith("\\") && !v.StartsWith("\\\\")) return null;
                 return v;
             }
             catch { return null; }
@@ -489,8 +500,11 @@ namespace MPFever
             {
                 var pub = Environment.GetEnvironmentVariable("PUBLIC") ?? @"C:\Users\Public";
                 var lad = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+#if MPF_CROSS
+                if (GameRuntime.Current.Prefix is WinePrefix px) { pub = px.Public; lad = px.LocalAppData; }   // (the game's own Windows)
+#endif
                 foreach (var modio in ModioStorages(lad, pub, Environment.GetEnvironmentVariable("MPFEVER_MODIOROOT") == "0"))
-                    try { if (Directory.Exists(modio)) foreach (var g in Directory.GetDirectories(modio)) roots.Add(Path.Combine(g, "mods")); } catch { }
+                    try { var at = OnThisSystem(modio); if (Directory.Exists(at)) foreach (var g in Directory.GetDirectories(at)) roots.Add(Path.Combine(g, "mods")); } catch { }
             }
             catch { }
             if (!localFirst) roots.AddRange(local);
@@ -631,7 +645,7 @@ namespace MPFever
             try
             {
                 var full = Path.GetFullPath(d).TrimEnd('\\', '/');
-                return roots.Any(r => { try { return full.StartsWith(Path.GetFullPath(r).TrimEnd('\\', '/') + "\\", StringComparison.OrdinalIgnoreCase); } catch { return false; } });
+                return roots.Any(r => { try { return full.StartsWith(Path.GetFullPath(r).TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase); } catch { return false; } });
             }
             catch { return false; }
         }
@@ -893,7 +907,7 @@ namespace MPFever
         // mod's stamp (its files' count, sizes and dates): only the mods that changed are read again. Another version of MPFever, or
         // another setting of the verdict, reads them all. MPFEVER_MODSKNOWN=0: nothing kept.
         internal static string KnownModsFileForTest;
-        static string KnownModsFile => KnownModsFileForTest ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mpfever_mods.txt");
+        static string KnownModsFile => KnownModsFileForTest ?? Path.Combine(Shell.DataDir, "mpfever_mods.txt");
         static bool KnownModsOn => Environment.GetEnvironmentVariable("MPFEVER_MODSKNOWN") != "0" && Environment.GetEnvironmentVariable("MPFEVER_MODFPSTAMP") != "0"
             && (TestDirs == null || KnownModsFileForTest != null);
         /// <summary>How many mods' files were read since MPFever started (not taken from mpfever_mods.txt).</summary>

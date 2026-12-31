@@ -71,12 +71,12 @@ check("links: the launcher's button kinds, a caption, and where to host or join"
 check("links: no session control in it", all(x not in links for x in ("hostBtn", "joinBtn", "localBtn", "hostBox", "portBox", "nameBox", "StartHost", "StartClient", "Guard(")))
 check("the URLs: Ko-fi and the Discord invitation", 'public const string KofiUrl = "https://ko-fi.com/knighthd";' in thanks
       and 'public const string DiscordUrl = "https://discord.gg/DfMxFUQZCR";' in thanks
-      and "internal static void Open(string url)" in thanks and "try { Process.Start(url); }" in thanks)
+      and "internal static void Open(string url)" in thanks and "try { Shell.OpenUrl(url); }" in thanks)
 
 # 3. the bottom bar keeps its links; one settings window for both
 check("the bottom bar: Settings, Discord, Ko-fi, the author, as before",
       all(x in bu for x in ("footer.Controls.Add(settingsLink);", "footer.Controls.Add(discord);", "footer.Controls.Add(kofi);", "footer.Controls.Add(credit);",
-                            'Process.Start("https://ko-fi.com/knighthd")', "Process.Start(ThanksDialog.DiscordUrl)")))
+                            'Shell.OpenUrl("https://ko-fi.com/knighthd")', "Shell.OpenUrl(ThanksDialog.DiscordUrl)")))
 check("the bottom bar's Settings opens the same window", "settingsLink.Click += (s, e) => OpenSettings();" in bu)
 check("the settings window as before (read only for a guest, every game gets the settings)",
       "bool guest = relay == null && clients.Count > 0 && Options.HostSession != null;" in opens

@@ -283,7 +283,7 @@ namespace MPFever
                 {
                     if (pubGate != null) return pubGate;
                     // (an autotest bans in a file of its own: never the player's list)
-                    var g = new PublicGate { BanFile = autotest ? Path.Combine(Path.GetTempPath(), "mpfever_autotest_bans.txt") : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mpfever_bans.txt") };
+                    var g = new PublicGate { BanFile = autotest ? Path.Combine(Path.GetTempPath(), "mpfever_autotest_bans.txt") : Path.Combine(Shell.DataDir, "mpfever_bans.txt") };
                     // (the session's game options, the very string the lobby's "Game settings" and the window's Game tab edit)
                     g.Options = () => PublicOff || server != null ? "" : GameOptions();
                     g.Changed += MenuStatus;

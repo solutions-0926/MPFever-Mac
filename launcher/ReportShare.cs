@@ -192,7 +192,7 @@ namespace MPFever
         void OpenUrl(string url)
         {
             if (autotest) return;
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception e) { Log.W("report: " + e.Message); }
+            try { Shell.OpenLink(url); } catch (Exception e) { Log.W("report: " + e.Message); }
         }
 
         /// <summary>The other players' reports for this one (by their names), within the wait; `notes` says who did not send one.

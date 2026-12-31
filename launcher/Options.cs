@@ -270,9 +270,14 @@ namespace MPFever
             Label Note(string t) => new Label { Text = t, AutoSize = false, Width = w, Height = S(34), Font = Theme.Ui(8.75f), ForeColor = Theme.Faint };
             Control Row(Opt o)
             {
-                var p = new Panel { Width = w, Height = S(48) };
+#if MPF_CROSS
+                int hh = S(8 + 14 * Math.Max(1, (o.Help().Length + 94) / 95));   // (its whole text)
+#else
+                int hh = S(22);
+#endif
+                var p = new Panel { Width = w, Height = S(26) + hh };
                 var cb = new CheckBox { Text = o.Name(), Checked = Options.IsOn(o), AutoSize = false, Width = w, Height = S(24), Font = Theme.Ui(9.75f), ForeColor = Theme.Text, Location = new Point(0, 0) };
-                var help = new Label { Text = o.Help(), AutoSize = false, Width = w - S(20), Height = S(22), Location = new Point(S(20), S(24)), Font = Theme.Ui(8.5f), ForeColor = Theme.Muted };
+                var help = new Label { Text = o.Help(), AutoSize = false, Width = w - S(20), Height = hh, Location = new Point(S(20), S(24)), Font = Theme.Ui(8.5f), ForeColor = Theme.Muted };
                 if (o.Session && guest)
                 {
                     cb.Enabled = false;

@@ -200,7 +200,8 @@ namespace MPFever
                         if (admit != null)
                         {
                             string refused = null;
-                            try { refused = admit(p, Msg.Make("join", name, "{[\"v\"]=" + LuaLit.Quote(t.TryGetValue("v", out var vv) ? vv as string ?? "" : "") + "}")); }
+                            try { refused = admit(p, Msg.Make("join", name, "{[\"v\"]=" + LuaLit.Quote(t.TryGetValue("v", out var vv) ? vv as string ?? "" : "")
+                                + (Sim.Of(t) != Sim.Windows ? ",[\"sim\"]=" + LuaLit.Quote(Sim.Of(t)) : "") + "}")); }
                             catch (Exception e) { Log.Warn("admit: " + e.Message); }
                             if (refused != null) { Deny(p, refused); return; }
                         }

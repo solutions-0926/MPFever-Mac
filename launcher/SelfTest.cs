@@ -884,7 +884,7 @@ namespace MPFever
                 C(Mods.InRoots(mod, new[] { Path.Combine(dir, "local", "mods") }) && !Mods.InRoots(mod, new[] { Path.Combine(dir, "local", "staging_area") }), "InRoots");
                 var to = Mods.MoveOut(mod);
                 C(!Directory.Exists(mod) && File.Exists(Path.Combine(to, "content", "a.lua")), "moved whole");
-                C(to.StartsWith(Path.Combine(dir, "local", "mpfever-old-mods") + "\\", StringComparison.OrdinalIgnoreCase), "  next to the mods folder, out of the game's reach");
+                C(to.StartsWith(Path.Combine(dir, "local", "mpfever-old-mods") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase), "  next to the mods folder, out of the game's reach");
                 C(File.ReadAllText(Path.Combine(Path.GetDirectoryName(to), "where-it-was.txt")).Contains(mod), "  where-it-was.txt");
             }
             catch (Exception e) { C(false, "exception " + e.Message); }
@@ -1346,6 +1346,13 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
             bool ok = true;
             void C(bool c, string what) { Log.W((c ? "ok    " : "FAIL  ") + "0.7.14 file details: " + what); ok &= c; }
             const string copy = "Copyright (C) 2026 dkdknight and the MPFever contributors. GPL-3.0-or-later";
+#if MPF_CROSS
+            // (one file for Linux or macOS has no Windows version block: the same details, in the program's own library)
+            var asm = System.Reflection.Assembly.GetExecutingAssembly();
+            string Of<TA>(Func<TA, string> f) where TA : Attribute => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<TA>(asm) is TA a ? f(a) : "";
+            C(Of<System.Reflection.AssemblyCompanyAttribute>(a => a.Company) == "dkdknight" && Of<System.Reflection.AssemblyProductAttribute>(a => a.Product) == "MPFever"
+                && Of<System.Reflection.AssemblyCopyrightAttribute>(a => a.Copyright) == copy && Of<System.Reflection.AssemblyInformationalVersionAttribute>(a => a.InformationalVersion) == MainForm.Version, "MPFever.Core: dkdknight, MPFever, copyright, version");
+#else
             var exe = System.Diagnostics.FileVersionInfo.GetVersionInfo(System.Reflection.Assembly.GetExecutingAssembly().Location);
             C(exe.CompanyName == "dkdknight" && exe.ProductName == "MPFever" && exe.LegalCopyright == copy
                 && (exe.FileDescription ?? "").StartsWith("MPFever launcher", StringComparison.Ordinal) && exe.OriginalFilename == "MPFever.exe",
@@ -1359,6 +1366,7 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
                 C(n.CompanyName == "dkdknight" && n.ProductName == "MPFever" && n.LegalCopyright == copy && n.OriginalFilename == "winhttp.dll",
                     "  winhttp.dll next to it: the same publisher and copyright (" + n.CompanyName + ")");
             }
+#endif
             return ok;
         }
 
@@ -2868,7 +2876,7 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
             var kept = Environment.GetEnvironmentVariable("MPFEVER_DIAG");
             try
             {
-                bool file = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "diag.txt"));
+                bool file = File.Exists(Path.Combine(Shell.DataDir, "diag.txt"));
                 Environment.SetEnvironmentVariable("MPFEVER_DIAG", null);
                 var env = new System.Collections.Specialized.StringDictionary();
                 GameInstall.DiagEnv(env);
@@ -3140,7 +3148,12 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
             string user = Environment.UserName;
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string a = Redact.Text("save " + home + "\\AppData\\Local\\Temp\\mpfever\\x.txt and " + home.Replace('\\', '/') + "/y");
-            Check(!a.Contains(Path.GetFileName(home)) && a.Contains("\\Users\\user\\AppData") && a.Contains("/Users/user/y"), "report: the Windows account in paths (" + a + ")");
+#if MPF_CROSS
+            Check(!a.Contains(home) && a.Contains("/home/user\\AppData") && a.Contains("/home/user/y") && Redact.Text("Z:" + home.Replace('/', '\\') + "\\x") == "Z:\\home\\user\\x"
+#else
+            Check(!a.Contains(Path.GetFileName(home)) && a.Contains("\\Users\\user\\AppData") && a.Contains("/Users/user/y")
+#endif
+                , "report: the Windows account in paths (" + a + ")");
             string lua = Redact.Text("C:\\\\Users\\\\" + user + "\\\\AppData");
             Check(!lua.Contains(user) || user.Length < 2, "report: the Windows account in a Lua string (" + lua + ")");
             string b = Redact.Text("Knight-HD joined; E:/Steam/userdata/55376607/3493540/local/save and sid 76561198015642335 again 76561198015642335");

@@ -116,7 +116,7 @@ namespace MPFever
         /// <summary>A name of a drift file as it is stored: no folder, one of the kinds sent, text only.</summary>
         internal static bool DriftShareName(string name)
         {
-            if (string.IsNullOrEmpty(name) || name != Path.GetFileName(name) || name.Contains("..") || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+            if (string.IsNullOrEmpty(name) || name != Path.GetFileName(name) || name.Contains("..") || name.IndexOfAny(Shell.BadNameChars) >= 0) return false;
             var n = name.ToLowerInvariant();
             if (!(n.EndsWith(".txt") || n.EndsWith(".log"))) return false;
             return n.StartsWith("sdump_drift_c") || n.StartsWith("sdump_epochs_c") || n.StartsWith("drift_") || n.StartsWith("ids_") || n.StartsWith("vdump_drift_")

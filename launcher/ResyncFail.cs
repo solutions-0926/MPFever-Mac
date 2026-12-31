@@ -39,7 +39,7 @@ namespace MPFever
             int e = log.IndexOf('\n', f);
             if (e < 0) return null;
             string save = log.Substring(f + from.Length, e - f - from.Length).Trim();
-            if (!save.StartsWith("MPFever resync", StringComparison.Ordinal) || save.Length > 120 || save.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
+            if (!save.StartsWith("MPFever resync", StringComparison.Ordinal) || save.Length > 120 || save.IndexOfAny(Shell.BadNameChars) >= 0) return null;
             int w = log.IndexOf("While getting JoiningFuture:", e, StringComparison.Ordinal);
             if (w < 0) return null;
             DateTime? t0 = Stamp(log, f), t1 = Stamp(log, w);

@@ -23,3 +23,7 @@ serverlist/obj/
 relay/bin/
 relay/obj/
 artifacts/
+
+# the Linux and macOS launcher (desktop/)
+desktop/**/bin/
+desktop/**/obj/

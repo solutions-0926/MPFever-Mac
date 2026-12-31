@@ -287,9 +287,8 @@ namespace MPFever
         /// <summary>Starts the new MPFever.exe with the same arguments and --updated (this launcher then closes).</summary>
         public static void Restart(string[] args)
         {
-            var exe = Path.Combine(AppDir, "MPFever.exe");
             var line = string.Join(" ", args.Where(a => a != "--updated").Concat(new[] { "--updated" }).Select(Quote));
-            Process.Start(new ProcessStartInfo(exe, line) { UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory });
+            Shell.StartAgain(line, Environment.CurrentDirectory);
         }
 
         static string Quote(string a) => a.Length > 0 && a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0 ? a : "\"" + a.Replace("\"", "\\\"") + "\"";
@@ -388,7 +387,7 @@ namespace MPFever
             notes.Width = TextRenderer.MeasureText(notes.Text, linkFont).Width + S(8);
             notes.MouseEnter += (s, e) => { notes.Font = linkFont; notes.ForeColor = Theme.AccentHover; };
             notes.MouseLeave += (s, e) => { notes.Font = Theme.Ui(9.25f); notes.ForeColor = Theme.Accent; };
-            notes.Click += (s, e) => { try { Process.Start(update.PageUrl); } catch (Exception ex) { Log.W(ex.Message); } };
+            notes.Click += (s, e) => { try { Shell.OpenUrl(update.PageUrl); } catch (Exception ex) { Log.W(ex.Message); } };
             var notesRow = new Panel { Height = S(24) };
             notes.Dock = DockStyle.Left;
             notesRow.Controls.Add(notes);
