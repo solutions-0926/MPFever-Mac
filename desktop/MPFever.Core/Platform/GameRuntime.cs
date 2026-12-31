@@ -352,9 +352,23 @@ namespace MPFever
         {
             for (int i = 0; i < 40 && !Loaded(sessionDir); i++) await System.Threading.Tasks.Task.Delay(1000);
             Status = Loaded(sessionDir) ? "loaded" : "not loaded";
-            if (Status == "loaded") Log.W("Native library: in the game");
+            if (Status == "loaded") { Log.W("Native library: in the game"); await Told(sessionDir); }
             else Log.Warn(L.T("Le système n'a pas chargé la bibliothèque native de MPFever dans le jeu : le jeu tourne sans elle.", "The system did not load MPFever's native library into the game: the game runs without it."));
         }); }
+        /// <summary>What the library says about the game's menu, into the player's log: the page in the menu is its work, and a missing
+        /// one cannot be explained otherwise.</summary>
+        static async System.Threading.Tasks.Task Told(string sessionDir)
+        {
+            var said = new HashSet<string>();
+            for (int i = 0; i < 180; i++)
+            {
+                foreach (var l in MenuLines(Text(sessionDir))) if (said.Add(l)) Log.W("Native library: " + l);
+                await System.Threading.Tasks.Task.Delay(1000);
+            }
+        }
+        /// <summary>The lines of native.log about the menu, whole ones only, without their time.</summary>
+        internal static IEnumerable<string> MenuLines(string log) => log.Substring(0, log.LastIndexOf('\n') + 1).Split('\n').Select(l => l.TrimEnd('\r'))
+            .Select(l => l.Substring(l.IndexOf(' ') + 1)).Where(l => l.StartsWith("lua_load: ", StringComparison.Ordinal) || l.StartsWith("main menu: ", StringComparison.Ordinal));
         /// <summary>The library's path as the loader takes it: both lists end a name at ":", LD_PRELOAD at a space too. Such a path:
         /// a copy in the session's folder.</summary>
         internal static string Loadable(string file, string sessionDir)
@@ -368,14 +382,15 @@ namespace MPFever
             if (File.Exists(sigs)) File.Copy(sigs, Path.Combine(sessionDir, "mpfever_sigs_unix.txt"), true);
             return copy;
         }
-        internal static bool Loaded(string sessionDir)
+        internal static bool Loaded(string sessionDir) => Text(sessionDir).Contains("mpfever_native unix ");
+        static string Text(string sessionDir)
         {
             try
             {
                 using (var f = new StreamReader(new FileStream(Path.Combine(sessionDir, "native.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
-                    return f.ReadToEnd().Contains("mpfever_native unix ");
+                    return f.ReadToEnd();
             }
-            catch { return false; }
+            catch { return ""; }
         }
     }
 

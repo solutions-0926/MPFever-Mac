@@ -59,7 +59,7 @@ endif()
 
 # The mathematics must give the same bits everywhere: no fused multiply-add, no reordering, no other library's functions.
 set(EXACT -ffp-contract=off -fno-fast-math -fno-builtin -fno-math-errno)
-add_library(mpfever SHARED unix/mpfever_unix.cpp unix/math_exports.cpp unix/mpf_sqrt.cpp mpf_math.cpp ${OS_FILE})
+add_library(mpfever SHARED unix/mpfever_unix.cpp unix/lua_hook.cpp unix/math_exports.cpp unix/mpf_sqrt.cpp mpf_math.cpp ${OS_FILE})
 target_compile_options(mpfever PRIVATE -O2 -Wall -Wextra -Werror -fvisibility=hidden -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-stack-protector ${EXACT})
 target_compile_definitions(mpfever PRIVATE MPF_VERSION="${MPF_VERSION}")
 if(APPLE)

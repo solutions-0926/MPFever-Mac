@@ -7,6 +7,7 @@ struct GameImage {
     char path[1024];          // the running program
     char id[80];              // ELF build-id or Mach-O LC_UUID, in hexadecimal ("" when it has none)
     const uint8_t* base;
+    size_t size;              // from base to the end of what the loader put there
     const uint8_t* text;      // its executable code, readable
     size_t textSize;
 };

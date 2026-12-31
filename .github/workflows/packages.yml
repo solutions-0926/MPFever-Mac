@@ -171,6 +171,15 @@ jobs:
             macOS-*) scripts/build-macos.sh "${PACKAGE#macOS-}" --window --windows-zip "$zip" --out packages 2>&1 | tee build.log ;;
           esac
 
+      # (Lua 5.2 as the game has it, from Ubuntu's archive)
+      - name: The menu's hook in a program with a real Lua
+        if: matrix.package == 'macOS-arm64'
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/lua.tar.gz" https://archive.ubuntu.com/ubuntu/pool/universe/l/lua5.2/lua5.2_5.2.4.orig.tar.gz
+          echo "86fb7e23cbbddfcd92684e5f8017ff41c9112251d1656dbece415a97fad171c0  $RUNNER_TEMP/lua.tar.gz" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/lua" && tar xzf "$RUNNER_TEMP/lua.tar.gz" -C "$RUNNER_TEMP/lua" --strip-components 1
+          python3 native/tests/test_luahook.py release/build-macos-arm64/native "$RUNNER_TEMP/lua/src"
+
       # (the packed program itself, under Wine, with a stand-in for the game: tests/test_linux_server.py says what that proves)
       - name: Dedicated server with a stand-in for the game
         if: runner.os == 'Linux'

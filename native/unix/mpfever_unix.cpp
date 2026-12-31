@@ -3,14 +3,16 @@
 // The launcher has the system's own loader load it (LD_PRELOAD, DYLD_INSERT_LIBRARIES); no file of the game is touched. It:
 //  * wakes up only in the game, and only in a session of MPFever (MPFEVER_DIR): in any other process it passes every call on;
 //  * says in the session's native.log that it runs and which build of the game this is (ELF build-id, Mach-O UUID);
+//  * puts MPFever's page into the main menu and its card into the pause menu of an ARM64 build (lua_hook.cpp);
 //  * gives the game MPFever's own mathematics (math_exports.cpp), by symbol names: no address of the game is needed;
 //  * looks up the engine's places by the signatures of mpfever_sigs_unix.txt, for a build that file names as validated ONLY.
 //
 // What it does NOT do: the engine hooks of winhttp.dll (mpfever_native.cpp). Those are tied to the Windows build's code, layout
 // and calling convention, and their places are not known in a native build. One place is, in one Mac build: Lua's string hash seed
-// (platform_macos.cpp), compared byte by byte before it is changed. Nothing else in the game is patched. The mod then says "native module: off" to the host (native.log without native_state.txt), as it does on
+// (platform_macos.cpp), compared byte by byte before it is changed. Another is
+// lua_load, found by what it does (lua_hook.cpp). Nothing else in the game is patched. The mod then says "native module: off" to the host (native.log without native_state.txt), as it does on
 // Windows with an unknown build. The way to play with everybody, all hooks in place, is the Windows game under Proton or Wine.
-#include "platform.h"
+#include "lua_hook.h"
 #include <ctype.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -32,17 +34,24 @@ static char g_status[4096] = "not started";
 static int g_len = 0;
 static int g_log = -1;
 
+static void Write(const char* s);
 static void Line(const char* s)
 {
     int n = snprintf(g_status + g_len, sizeof(g_status) - (size_t)g_len, "%s\n", s);
     if (n > 0) g_len += n < (int)sizeof(g_status) - g_len ? n : (int)sizeof(g_status) - 1 - g_len;
+    Write(s);
+}
+
+// the log alone: from any thread, at any time
+static void Write(const char* s)
+{
     if (g_log < 0) return;
     char b[1400];
     struct timespec t;
     clock_gettime(CLOCK_REALTIME, &t);
     struct tm d;
     gmtime_r(&t.tv_sec, &d);
-    n = snprintf(b, sizeof(b), "%02d:%02d:%02d.%03ld %s\r\n", d.tm_hour, d.tm_min, d.tm_sec, t.tv_nsec / 1000000, s);
+    int n = snprintf(b, sizeof(b), "%02d:%02d:%02d.%03ld %s\r\n", d.tm_hour, d.tm_min, d.tm_sec, t.tv_nsec / 1000000, s);
     if (n > (int)sizeof(b) - 1) n = (int)sizeof(b) - 1;
     if (write(g_log, b, (size_t)n) < 0) g_log = -1;
 }
@@ -162,6 +171,7 @@ __attribute__((constructor)) static void Start()
     snprintf(m, sizeof(m), MathOn() ? "mathematics: MPFever's own, %d function names" : "mathematics: the system's (MPFEVER_MATH=0), %d function names passed on", g_mathNames);
     Line(m);
     PlatformPlaces(g, Line);
+    InstallLuaHook(g, Line, Write);
     Signatures(g);
 }
 

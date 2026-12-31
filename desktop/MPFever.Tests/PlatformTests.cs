@@ -437,6 +437,8 @@ namespace MPFever.Tests
             Environment.SetEnvironmentVariable("VK_ICD_FILENAMES", "/mine.json");
             Check(Vk("VK_DRIVER_FILES") == null && Vk("VK_ICD_FILENAMES") == "/mine.json", "  the player's own driver kept");
             foreach (var (n, v) in had) Environment.SetEnvironmentVariable(n, v);
+            Is(string.Join("|", NativeLibrary.MenuLines("10:00:00.001 mpfever_native unix 1\r\n10:00:00.002 lua_load: hooked at x\r\n10:00:01.000 main menu: page added\r\n10:00:01.1 lua_load: ha")),
+                "lua_load: hooked at x|main menu: page added", "what the library says about the menu, whole lines only");
             var app = Path.Combine(home, "Applications", "Transport Fever 3.app"); Put(Path.Combine(app, "Contents", "MacOS", "TransportFever3"), MachO);
             Check(GameInstall.AllCopies().SequenceEqual(new[] { dir, app }), "a copy in the user's Applications too");
 
