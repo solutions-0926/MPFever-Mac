@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>MPFever</AssemblyName>
+    <RootNamespace>MPFever</RootNamespace>
+    <Version>0.1.0</Version>
+    <Nullable>disable</Nullable>
+    <!-- a warning stops the build (build.bat, CI): none goes into a release unseen -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- (0.7.14) the file's details (Properties > Details), the same publisher and copyright as winhttp.dll (tools/mkres.py): a
+         program without them looks unknown to antivirus programs -->
+    <Company>dkdknight</Company>
+    <Product>MPFever</Product>
+    <AssemblyTitle>MPFever launcher (multiplayer for Transport Fever 3)</AssemblyTitle>
+    <Description>MPFever launcher (multiplayer for Transport Fever 3)</Description>
+    <Copyright>Copyright (C) 2026 dkdknight and the MPFever contributors. GPL-3.0-or-later</Copyright>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- texts of the other languages (French and English are in the code), keyed by the English text -->
+    <EmbeddedResource Include="lang.json" LogicalName="lang.json" />
+    <!-- (0.7.0) the game options of the feature modules, for the dedicated server's settings window (tools/gen_gameopts.py) -->
+    <EmbeddedResource Include="gameopts.json" LogicalName="gameopts.json" />
+  </ItemGroup>
+</Project>

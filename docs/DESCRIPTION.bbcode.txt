@@ -1,0 +1,91 @@
+[center][img]https://raw.githubusercontent.com/dkdknight/MPFever/main/docs/preview.png[/img]
+
+[size=6][b]MPFever[/b][/size]
+[size=4][color=#f0a030]Multiplayer for Transport Fever 3[/color][/size]
+
+[b]Build your transport empire with your friends: together, or against each other.[/b]
+Free · Open source · 13 languages · Updates itself[/center]
+
+[line]
+
+[size=5][color=#f0a030]► Why MPFever?[/color][/size]
+Transport Fever 3 ships without multiplayer. MPFever adds it: you and your friends play [b]the same world at the same time[/b], each in your own game. Lay the tracks while a friend plans the bus lines and share one company and one bank account... or race each other for the best network on the same map.
+
+[size=5][color=#f0a030]► Ready in one minute[/color][/size]
+[list=1]
+[*]Extract the archive anywhere and run [b]MPFever.exe[/b].
+[*]It finds the game through Steam, installs the mod and starts the game.
+[*]Click [b]Multiplayer (MPFever)[/b] in the main menu: host one of your savegames, or join a friend.
+[/list]
+That's it. No account, no sign-up, no outside server. Your solo games stay untouched: MPFever only wakes up when the game is started through MPFever.exe.
+
+[size=5][color=#f0a030]► Play together, your way[/color][/size]
+[b]✔ One shared company (co-op)[/b]
+One bank account, one network, built together.
+
+[b]✔ One company per player (competition)[/b]
+Your own money, roads, stations, vehicles, lines, loans, contracts and Company window, and your own colour on the map. Climb the ranking, give money to a friend in two clicks... but watch out: a company in debt for too long goes bankrupt, and its network is auctioned to the others.
+
+[b]✔ Or mix both[/b]
+Some players team up, others go solo: ask to join a company, leave it, or merge two companies, in the middle of a game.
+
+[b]✔ Your network, your rules[/b]
+Your tracks, stations and depots are open to everyone for free, until you make them private or charge a toll (per passage, per stop or per vehicle).
+
+[size=5][color=#f0a030]► Almost everything is shared[/color][/size]
+Roads, tracks, signals, stops, stations, airports, depots, buildings, the bulldozer, terrain, trees, vehicles, lines, game speed and pause. Every game applies each action at the same moment, so all the worlds stay identical. You even see what your friends are about to build: their tool's preview shows on the ground in your game, in their colour.
+
+[size=5][color=#f0a030]► Features[/color][/size]
+[list]
+[*][b]Join through Steam, no port to open.[/b] Accept a Steam invitation or click « Join game » in your Steam friends list. IP address (IPv4 / IPv6) and local network work too, and MPFever opens the port on your router by itself when it can.
+[*][b]Worlds that stay in sync.[/b] Every 10 seconds the games compare their state. If anything drifts, MPFever corrects it or resynchronises every game by itself.
+[*][b]Reconnection.[/b] Lost your connection? You are back in without the others reloading.
+[*][b]Smooth play.[/b] A steady pace for smooth vehicle movement.
+[*][b]Chat and MPFever window in the game.[/b] An icon in the bottom bar shows the sync state and the unread messages; one click opens the session, the players, the chat, your company and the settings.
+[*][b]Mods made easy.[/b] Missing mods install themselves from the game's Mod Hub, the host can send its own local mods, and interface-only mods may differ from one player to another.
+[*][b]Your own dedicated server[/b] (separate download). Keep a world running for your group on a spare PC, like a Minecraft or Factorio server: it waits while nobody is connected, saves regularly, restarts by itself after a crash, and has a password, a player limit and a console.
+[*][b]Always up to date.[/b] MPFever updates itself when it starts, so every player has the same version.
+[*][b]One-click bug reports.[/b] One button gathers the logs (without your personal data) and opens a prefilled report.
+[*][b]In your language.[/b] All 13 languages of Transport Fever 3.
+[/list]
+
+[center][img]https://raw.githubusercontent.com/dkdknight/MPFever/main/docs/images/ingame-window-chat.png[/img]
+[i]The MPFever window and the chat, in game[/i][/center]
+
+[size=5][color=#f0a030]► Good to know[/color][/size]
+[list]
+[*]MPFever gets frequent updates, and updates itself when the game closes.
+[*]Every player needs [b]the same game version[/b] (let Steam update Transport Fever 3 on every PC) and the same mods (they install themselves). The MPFever version is kept in step automatically.
+[*]The shared company is the most tested mode. One company per player works and is still being polished.
+[*]Made for the Steam version of the game, on Windows. The tutorial is made for solo play.
+[/list]
+
+[size=5][color=#f0a030]► Coming next[/color][/size]
+[list]
+[*]A dedicated server that runs without display, using far fewer resources.
+[*]Competition between companies for cargo and passengers.
+[*]Smoother building, faster resyncs, more players.
+[/list]
+
+[size=5][color=#f0a030]► Open source and transparent[/color][/size]
+The full source code is public on GitHub: [url=https://github.com/dkdknight/MPFever]github.com/dkdknight/MPFever[/url], under the GNU GPL v3 (versions up to 0.4.5: MIT).
+MPFever copies a small winhttp.dll file into the game folder, which the game loads by itself, like the usual mod loaders; it stays inactive in solo games. MPFever only connects to your friends, to your router (to open the port) and to GitHub (for updates).
+
+[size=5][color=#f0a030]► Something went wrong?[/color][/size]
+Click [b]Report a problem[/b] in the in-game MPFever window or in the launcher: MPFever gathers the logs and opens a report on GitHub. Describe what you did, drag the zip file in and send. You can also use the Bugs tab here or [url=https://github.com/dkdknight/MPFever/issues]GitHub issues[/url]. Every report makes MPFever better!
+
+[size=5][color=#f0a030]► Credits[/color][/size]
+[list]
+[*][b]dkdknight[/b] – author and maintainer.
+[*][b]SlikerDev[/b] – the launcher's design, the 13 languages, the in-game MPFever window, the chat, IPv6, the dedicated server and the automatic updates.
+[*][b]Steelworm[/b] – build sync fixes and detailed bug analyses.
+[*][b]Juliansgith[/b] – the source of the smooth pacing, the company rules and several sync fixes.
+[*][b]The testers[/b] – kingplay98, theop, Eagle, simon21-la, Vogel, Alex, CrossCroissant, AZalshehri7, ArtemQa8, Gwemox, qLimAx1991, KatzenSupport, GreGNee, terpo and everyone who sent reports, logs and savegames.
+[/list]
+
+[line]
+
+[center][size=4][b]Join the [url=https://discord.gg/DfMxFUQZCR]MPFever Discord[/url][/b][/size]: find players, get help and follow the development.[/center]
+
+[center]Enjoying MPFever? A tip helps me keep developing it: ☕ [url=https://ko-fi.com/H2H717LY5N]Ko-fi[/url]
+[b]Thank you, and have fun building together![/b][/center]

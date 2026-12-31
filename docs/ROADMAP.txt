@@ -1,0 +1,208 @@
+MPFever - Roadmap
+=================
+
+The order may change with your feedback. Versions are not dated: each one comes when
+it is stable enough.
+
+0.1 - Experimental co-op
+  [x] Cooperative play in one shared company, connection by IP address
+  [x] Synchronised construction tools: roads, tracks, joins, upgrades, stops (also on
+      tram tracks), stations, depots, buildings, bulldozer
+  [x] Synchronised vehicles purchases, lines, assignments, game speed and pause
+  [x] Host authority: periodic state comparison, automatic money correction,
+      automatic resynchronisation from the host's savegame
+  [x] Built into the game: no extra button in the game interface
+
+0.2 - Stability and easier start
+  [x] Automatic transfer of the host's savegame when joining (0.2.0)
+  [x] Start from any savegame, mod added automatically (0.2.1)
+  [x] Fix the slow simulation drift without limiting the processor (0.1.1)
+  [x] Reconnect after a lost connection (0.2.1)
+  [x] Main cause of desyncs found and fixed: the game's Lua walked its tables in a different
+      order on every PC (0.3.4, see RESEARCH.md)
+  [x] Players on different Windows compute alike: Windows' mathematical
+      functions give other last digits from one Windows build to the other; every game now
+      computes them with MPFever's own (0.5.1)
+  [x] Players whose games are in different languages: the host's names for new stations, lines and vehicles (0.5.14)
+  [x] Vehicles queuing on a road kept in the same order on every game (0.5.14)
+  [x] One-way road upgrades rebuilt the same way round on every game; an incomplete install (MPFever.exe copied
+      alone) told plainly instead of reloading every two minutes (0.6.5)
+  [x] Vehicles and lines a player creates get the same number on every game: the cause of the resyncs "for no
+      reason" (#109, 0.6.8); to confirm in sessions between two PCs
+  [x] The players' DLCs compared: different DLCs make different worlds, warned in the lobby (0.6.9)
+  [x] What to do when the DLCs differ, and the mods and DLCs seen before joining a running game (0.7.0)
+  [x] The dedicated server's settings in a window, with its savegames and computer companies (0.7.0)
+  [x] A savegame loaded again right after a resynchronisation no longer applies the last builds twice; a computer
+      company's build made at the same moment as the host's sent for the right company (0.6.10)
+  [x] A shorter freeze when an industry appears and is connected to the roads (0.6.10)
+  [x] Station and warehouse modules and railway upgrades show at once for their builder; the other games stop about
+      half a second for each (a second for a very big station) instead of up to 3 seconds (0.6.12)
+  [x] No more "script:towns" reloads after building in a pause; money no longer evened out twice after a pause (0.6.12)
+  [x] Towns' pollution, noise and traffic the same on PCs with different processors (0.7.1, 0.7.5)
+  [x] Full speed again in multiplayer: two games in step no longer both slow down to half speed (0.7.5)
+  [x] Lighter checks: the small hitch every 10 seconds about a third shorter on big worlds (0.7.5)
+  [x] Several players building at once without stopping (host setting, experimental, off by default: 0.7.3 to 0.7.5;
+      removed in 0.7.13; back and ON by default in 0.7.14, with its field problems fixed, see 0.8)
+  [x] No crash after changing a tunnel during a pause (#131), a dedicated server no longer stuck in a resynchronisation (0.7.6)
+  [x] A vehicle bought gets the same number on every game; a track upgrade no longer reloads the games (#133) (0.7.7)
+  [x] Two players building at the same place at the same moment: rebuilt alike on every game, the tool never stuck (0.7.8)
+  [x] A DLC a player lacks switched off for the whole session; TF3's own autosave off in sessions (the host saves at a
+      common pause); big station edits compressed; mods' script signals (Auto Signals...) built again (0.7.8)
+  [x] An old copy of MPFever's mod in the game's folder found and moved out (#136); the game's mod version checked (0.7.9)
+  [x] « Report a problem » gets every player's report and sends it, no file to drag (0.7.9)
+  [x] The join page every time a running game is joined; computer companies no longer freeze the other games (0.7.10)
+  [x] Vehicles drifting apart in bus terminals on one game: « Same platform order (test) » tried (0.7.10), no measured
+      gain, removed in 0.7.13 (players who differ drift apart)
+  [ ] Feedback from the first testers
+
+0.8 - Building together without stopping
+  [x] The builder sees its build at once (0.6.12), vehicles and lines without waiting (0.7.4)
+  [x] No-stop v2 ON by default (0.7.14): no wait only for the replays that have no retry path (street stops keep theirs),
+      a construction taken away not shipped at the click, the vehicle and line windows no longer lead
+  [x] Street stops without waiting too (0.7.15): each form given to the game's verdict first, the right one sent at its step
+  [x] Streets and tracks bulldozed while paused, the pieces left joined again, rebuilt the same on every game (0.8.4 / 0.8.5,
+      tested with the real bulldozer); a player's incomplete MPFever (native module off) told to everyone (0.8.5)
+  [x] Two players acting at the same moment kept in sync: two demolitions, a terrain edit and a build (0.8.6, reproduced
+      by the automatic tests first); a mod taken as personal that changes the game told to every player in the lobby (0.8.6)
+  [x] One company per player: a slow drift found and fixed, the account clean-up of the money popups made the same on
+      every game (0.8.6: two games on one PC drifted in 6 runs of 10, in 0 of 10 with the fix)
+  [x] The game's « Company value » chart shows each player's own company (0.8.6)
+  [x] A new farm (an industry with fields) built by a player gets the same fields on every game (0.8.7, #279: the
+      game filled a farm's fields at random each time it built one; the other games now get the builder's fields)
+  [x] The slow drift between two different PCs with nobody building (#150): its cause found on two PCs with a special
+      diagnostic build and fixed (0.8.8: the game kept each aircraft's top thrust aside and worked it out again at moments
+      that depended on the PC; now at every step, the same everywhere); to confirm in long sessions between two PCs
+  [x] Builds made in a pause, or just as it begins or ends, in one order on every game (0.8.8, #296 #297); the terrain
+      tools paid by their player's company on every game (0.8.8, #298)
+  [x] The MPFever Hub redrawn in the game's own style (tabs, list of pages, cards, toggle buttons, icons) and at the right
+      size on a 4K screen (0.8.8)
+  [ ] The last recurring desyncs: builds rebuilt otherwise on another game (#261: stops and stations whose ground is
+      aligned differently); the drift's other causes, if the reports of 0.8.8 still show some (#150)
+  [x] No stand of several seconds when a player places a stop or a signal while another one builds: shipped at the click
+      like streets and tracks (0.8.9)
+
+0.9 - Long sessions, more players (the road to 1.0)
+  [ ] Sessions of several hours between two different PCs without a resynchronisation (#150 confirmed by your reports)
+      (0.9.0: the cause found in the animals' figures and fixed, with the same batches on every game; to confirm with your sessions)
+      (0.9.1: the companies' progression counted alike on every game; the drift logs list each game's commands)
+      (0.9.3: builds made in a pause kept in order while the host's game saves: #447)
+  [ ] Sessions of 3 players or more without a resynchronisation; tests and fixes for 3 to 8 players
+      (0.9.1: a drift from the first step of a session, one game making its first step otherwise, fixed: #426)
+  [ ] Big station edits and their replays without their last freeze
+  [ ] Computer companies' track planner: their passenger trains on most maps, then lines that pay better
+  [ ] The dedicated server in long real games
+  [x] Transport Fever 3's update of 2026-11-19 (build 40444): every place of the native module found again (bulldozer,
+      the game's autosave off in sessions, the lane tool, stops and signals at the click), the pause menu's cards over its
+      new frame; no second resync for a player joining during one (#440); passenger contracts per company (0.9.2)
+  [x] Build 40444's new windows in multiplayer: a level crossing's type, a signal made one-way, each game making the
+      change itself (0.9.4; refused in a session in 0.9.2 and 0.9.3; 0.9.3: an old change from that window, replayed, no
+      longer stops every game: #444 #445)
+  [x] No stand of 18 s at the start of a session with one company per player (#437 #438), no cut of a player while the
+      host sends them the game over Steam (#449), a full disk said clearly and old session folders cleaned (#455) (0.9.4)
+  [x] MPFever's native module no longer stays off on a game started twice (no memory near the game's code: drifts and
+      resyncs, #459) (0.9.5)
+  [x] Loans taken in a pause stay in sync (#470), and three crashes fixed: a host's vehicle mod left out by a player (#471),
+      a click on a game notification (#475), a mod's demolition applied several times at once (#467) (0.9.6)
+  [x] A mod's bus stop no longer crashes the host (#482), Town Transit Planner's pieces are no longer refused (#487),
+      a big report keeps every action of the session (#473) (0.9.7)
+  [x] The resync loop of players' added personal mods found and stopped (#502); crashes fixed: Proton Steam invitations (#551),
+      Devers demolitions (#521), a street removed in its pause (#542), a mod's oil field (#509); paused joins (#562) (0.9.8)
+  [x] Next to each player's name in the game: one sign for their sync and one for their game's pace (frames per second,
+      simulation speed), green, yellow, orange or red: everybody sees which PC slows the session (#418) (0.9.0)
+
+1.0 - Stable and complete
+  [ ] Sessions of several hours between different PCs without a recurring resynchronisation or crash, one company for
+      everybody and one per player
+  [ ] Computer companies complete and reliable (passenger trains, signals, electric trains, warehouses)
+  [x] GOG and Epic copies (0.8.0): Steam, GOG and Epic players in one game, tested together (keys from Urban Games)
+  [ ] A signed MPFever (no more "unknown publisher" warning)
+      (SignPath Foundation accepted MPFever on 2026-11-19 and the signing works with their test certificate: the first signed
+      release comes once their certificate is in)
+  [ ] The dedicated server tested in long real games; the list of checked mods up to date
+
+0.3 - Playing with friends
+  [x] Steam invites (join through your Steam friends list) (0.2.0)
+  [x] Join a session that is already running (0.2.0)
+  [x] Player list and sync state inside the game, from the pause menu (0.3.4)
+  [x] Chat inside the game interface (0.3.5)
+  [x] Permissions and budgets per player, plans and notes for the team (game options, 0.6.0)
+  [x] Game rules chosen by the host and kept in the savegame: start money, sharing rules on or off, bankruptcy (0.5.14)
+  [x] Signals on the map ("Here", "Watch out", "Build here") seen by every player (0.5.14)
+  [x] Players' journal, "built by", see a player's view (game options, 0.6.0)
+  [x] Public games: ban list, approval of arrivals, friends only, players at most (game options, 0.6.0)
+  [x] Personal mods (interface only) that every player may have or not, missing mods installed from the game's Mod Hub,
+      the host's local mods sent from its PC (0.5.0)
+  [x] What the others are building shown on the ground before their click (0.5.0)
+
+0.4 - Separate companies
+  [x] Each player runs their own company on the same map, chosen by the host (0.3.0)
+  [x] Own money, vehicles, lines and stations per company, a colour per company, the company
+      is found again after a reconnection (0.3.0)
+  [x] Loans for every company (0.3.2)
+  [x] Contracts for every company, owner shown in the windows, company tied to the Steam account (0.3.3)
+  [x] Company-window actions for every company, money transfers, colour picked in the lobby,
+      a table of the companies (0.4.4)
+  [x] Bankruptcy: the company's empire auctioned to the other companies, the player starts again (0.5.0)
+  [x] Shared stations' fees in the finances (0.5.0)
+  [x] Competition on cargo and passengers: market shares, alerts (game option, 0.6.0)
+  [x] Ranking, game goal, yearly report; tenders; territories and handicaps; trade between companies; stock market
+      (game options, 0.6.0)
+  [x] Each company's own rank, never the host's notification on another player's game (0.6.3 to 0.6.5)
+  [x] The game's achievements counted per company (#95, 0.6.8)
+  [x] Every company's vehicles wear and get repaired, not only the savegame company's (0.6.9)
+  [x] A dot of their company's colour over the other companies' vehicles (0.6.10), following them smoothly (0.6.11)
+  [x] Depot tolls shown in the company window (0.6.11)
+  [x] Ranks count the passengers (companies with buses and trains only stayed at rank 1) (#125, 0.6.12)
+  [x] Line routes stay on the map after several reloads in one game (0.6.12)
+  [x] Stock market: a new company's protection of 2, 5 or 10 years (0.6.12)
+  [x] A shared street stays its company's when another builds a station on it; another company's station edited by a
+      player stays its owner's (0.6.10)
+  [x] A bankrupt company's auction sells everything at once; the company cards in the MPFever window (0.7.4)
+  [x] Stock market: a share sells at the month's price; a commodity market where each cargo's price follows the map's
+      supply and demand (game option, 0.8.6)
+  [x] No more crash when joining a session of one company for everybody after a session of one company per player:
+      no need to restart the game (0.7.5)
+  [x] No more money corrected again and again (an action made before the player's company was ready is refused),
+      contracts that end at the same step on every PC (#425), and the client's own company never seen as the
+      savegame's right after a load (0.9.0)
+  [x] An "Operating" column in the Ranking tab: the year's revenue minus running and maintenance costs, without
+      construction or vehicle purchases (Ansgar's idea, 0.9.4)
+
+0.5 - Mixed modes
+  [x] Shared companies and separate companies in the same game (0.5.0)
+  [x] Joining, leaving and merging companies (0.5.0)
+  [x] Shared stations with a fee per stop (0.3.3)
+  [x] Rules for shared tracks and depots: private, open, or a toll per passage (0.5.0)
+
+0.6 - Computer companies (experimental since 0.5.12; 1.0 once they are complete and reliable)
+  [x] Computer companies added and coloured by the host in its lobby, kept in the savegame (0.5.12)
+  [x] Bus lines in and between towns, purchases, given up lines, bankruptcy like a player (0.5.12)
+  [x] Freight by truck between industries and to the towns, rounds (0.5.13)
+  [ ] Streets to the industries no truck reaches (tried since 0.5.13, refused by the game so far: they need a real route)
+  [x] A level for each one (Easy, Normal, Hard), and what they do shown to every player (0.5.13)
+  [x] They stay solvent and grow: vehicles fitted to what each line earns, careful growth, lines between towns first,
+      one cheap loan at a time, their own start money (0.5.14)
+  [x] Never bankrupt; a floor of money; freight that pays off in the long run (an industry grows when its cargo is
+      carried) (0.6.0)
+  [x] Deliveries of goods to the towns (0.6.2)
+  [x] They start on a new map: their own garages; no more buses bought for a line they cannot reach (0.6.11)
+  [x] Railways: two stations, the track (round the towns, bridges over roads, tracks and rivers), a depot, a line and
+      trains; a train more where cargo piles up, the trains of a losing line sold (0.6.4, experimental)
+  [x] Computer companies on a dedicated server; they renew their vehicles (0.7.0)
+  [x] They use the other companies' stops (open, or a toll their level finds worth paying) instead of building their
+      own beside them, and sell the stops they no longer use (0.7.5)
+  [x] An area by level: Easy 3 towns close to one another, Normal 6, Hard the whole map; companies that start together
+      take different home towns; the railway they can pay first (0.8.8)
+  [x] Their railways go through hills in tunnels and over deep valleys on bridges (#450, 0.9.4)
+  [ ] Passenger trains between two towns (a game option since 0.8.8, off by default: on many maps their tracks still
+      find no way; the track planner is next)
+  [ ] Signals, electric trains and warehouses
+  [ ] Ships and planes
+
+Later - Persistent worlds
+  [x] Dedicated server running the world without the host's PC (0.3.12: MPFever.exe --server, separate archive,
+      see SERVER.txt; to be tested in long real games; 0.5.8: start buttons, without display)
+  [x] A relay that keeps the session's save, so a game can go on later; a player who takes over as host keeps the
+      host's rules (0.9.0, by ampynjord, PR #412; see RELAY.md)
+  [ ] Persistent world that players join and leave at any time
+  [ ] Larger player counts (MMO-like)
