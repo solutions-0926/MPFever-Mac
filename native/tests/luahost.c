@@ -40,7 +40,7 @@ int main(int argc, char** argv)
         Load(L, "@base/content/gui/menu/main_menu.tl", "", p);
         luaL_dostring(L, "package.loaded['mpfever_1::/mpfever_pause.lua'] = nil package.loaded['mpfever_1::/mpfever_menu.lua'] = nil");
     }
-    if (argc > 1 && luaL_loadfilex(L, argv[1], NULL)) return 3;
+    if (argc > 1 && luaL_dofile(L, argv[1])) return 3;
     lua_close(L);
     return 0;
 }

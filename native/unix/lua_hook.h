@@ -3,5 +3,7 @@
 #include "platform.h"
 // Finds the game's lua_load and has it load MPFever's files with the game's menus. Changes nothing unless the place is certain.
 void InstallLuaHook(const GameImage& g, void (*say)(const char*), void (*sayLater)(const char*));
+// Makes the seed of Lua's string hashes the constant the Windows module gives it. Changes nothing unless the place is certain.
+void FixLuaSeed(const GameImage& g, void (*say)(const char*));
 // Writes code over code: 0 done, else the system's error (platform_*.cpp)
 int PlatformPatch(void* at, const uint32_t* words, size_t count);

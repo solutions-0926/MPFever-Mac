@@ -75,7 +75,6 @@ const char* PlatformName()
 #endif
 }
 
-void PlatformPlaces(const GameImage&, void (*)(const char*)) {}      // no native Linux build has been looked at
 
 // This library comes before the game's own ones (LD_PRELOAD): the game's call of SteamAPI_Shutdown finds this function by its name.
 extern "C" void MpfSteamShutdownHook();

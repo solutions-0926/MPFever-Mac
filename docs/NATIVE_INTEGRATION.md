@@ -9,7 +9,7 @@ MPFever needs code inside the game's process for what the game's Lua cannot do. 
 | Loaded by | the game's import table: it imports `WINHTTP.dll`, and its own folder comes first. Wine needs `WINEDLLOVERRIDES=winhttp=n,b`, which the launcher sets | the system's loader: `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, set by the launcher for the game only |
 | Files of the game changed | `winhttp.dll` added to its folder | none |
 | Wakes up when | `MPFEVER_DIR` is set (a session), or an invitation started the game | `MPFEVER_DIR` is set **and** the program is the game |
-| Engine hooks | yes: detours and import patches at places known per build or found by signatures | one, in ARM64 builds: `lua_load`, for the multiplayer page in the menu (`lua_hook.cpp`); and one constant (Lua's hash seed) in one known Mac build |
+| Engine hooks | yes: detours and import patches at places known per build or found by signatures | one, in ARM64 builds: `lua_load`, for the multiplayer page in the menu (`lua_hook.cpp`); and one constant, Lua's hash seed, found the same way |
 | Mathematics | 30 imports of `api-ms-win-crt-math` replaced | the same functions, and `sincos`, by symbol names |
 | Tells | `native.log`, `native_state.txt`, `native_fx.txt` in the session folder | `native.log` only, so the mod reports "native module: off" to the host |
 
@@ -60,8 +60,10 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
 * The Mac game is a plain Mach-O program in Steam's folder, signed ad hoc, **without** Hardened Runtime and entitlements. So
   `DYLD_INSERT_LIBRARIES` works when MPFever starts the game itself, with `SteamAppId` and `SteamGameId` set; the launcher does both.
   Steam's launch options do not work for this on macOS.
-* Lua's string hash seed at one place: libmpfever makes it constant, as the Windows module does, after comparing the three
-  instructions there. Another build is left alone and `native.log` says so. `MPFEVER_LUASEED=0` turns it off.
+* Lua's string hash seed at one place: libmpfever makes it constant, the same `0x4D504656` as the Windows module, so
+  that `pairs()` takes tables with string keys in one order on both. `lua_newstate` is found by what it does (`FixLuaSeed` in
+  `lua_hook.cpp`), in any ARM64 build; if it is not certain, nothing is changed and `native.log` has the code there.
+  `MPFEVER_LUASEED=0` turns it off. Tested with a real Lua 5.2 built in six ways; **not yet in the real game**.
 * Places of the simulation thread, of `GameState::Replicate` and of a few more functions are noted there. They are **not** used: holding
   back, ordering and replaying commands needs `CommandList::Add` and the command's layout, which were not found.
 
@@ -76,7 +78,12 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
   * `CommandList::Swap` at `100bb100c`, called once, by `CGame::Sync` (`1000e92e4`). Applying one command is `100bb4f54`.
   * The first word of an entry points to the command. Its kind is the 32 bit word at `+0x958` (Windows: a byte at `+0x9b8`), so the
     command's layout differs from the Windows build and has to be worked out for itself.
-  * A place for the hash seed, `10473fe68`, matches the old one but for an offset. It has not been tried.
+  * `10473fe68`, noted here before as a place for the hash seed, is far from Lua's code and almost certainly not it. Nothing uses it.
+  * First session of the Mac game (host) with a Windows game, over Steam (2026-12-31): joining, loading and starting worked. All 32
+    measures were the same right after loading; from the next check on, after about a second of game time, the towns differed
+    (constructions, town buildings, later persons). A resynchronisation took 39 s and the worlds were the same again, for a while.
+    Lua's seed was not yet constant on the Mac then: the likely cause, not a proven one. The game's hello now has `ord`, the order
+    of three tables, in the host's log, to compare the two games.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
   * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed

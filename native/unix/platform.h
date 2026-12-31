@@ -16,8 +16,5 @@ struct GameImage {
 bool PlatformGameImage(GameImage* g);
 // "linux-x64", "linux-arm64", "macos-arm64", "macos-x64"
 const char* PlatformName();
-// The engine's places that were checked in the running game, build by build, and what is done there. None on Linux. Each line said is
-// one of the session's log.
-void PlatformPlaces(const GameImage& g, void (*say)(const char*));
 // The folder this library was loaded from, with its last separator.
 bool PlatformOwnFolder(char* dir, size_t n);

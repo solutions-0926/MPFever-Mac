@@ -29,6 +29,10 @@ static inline __attribute__((always_inline)) const TValue* h_getint(Table* t, in
 #define luaH_getint h_getint
 #include "lapi.c"
 """
+# the order of a table with string keys, in two Lua states
+ORDER = """local function order() local t, o = {}, {} for i = 1, 40 do t["key" .. i * 7] = i end for k in pairs(t) do o[#o + 1] = k end return table.concat(o, " ") end
+print(order())
+"""
 fails = []
 
 
@@ -51,25 +55,45 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mpfever-lua-") as t:
         t = Path(t)
 
-        def run(exe, name, session=True, **more):
+        def run(exe, name, session=True, args_=(), **more):
             env = {var: str(lib), **more}
             d = t / name
             d.mkdir()
             if session:
                 env["MPFEVER_DIR"] = str(d)
-            r = subprocess.run(runner + ([x for k, v in env.items() for x in ("-E", f"{k}={v}")] if runner else []) + [str(exe)],
+            r = subprocess.run(runner + ([x for k, v in env.items() for x in ("-E", f"{k}={v}")] if runner else []) + [str(exe), *args_],
                                env={"PATH": os.environ["PATH"], **({} if runner else env)}, capture_output=True, text=True, timeout=60)
             log = d / "native.log"
             return r, log.read_text() if log.exists() else ""
 
+        def build(folder, way, sources):
+            exe = t / folder / "TransportFever3"
+            exe.parent.mkdir(exist_ok=True)
+            subprocess.run([*cc, *way.split(), "-w", "-DLUA_COMPAT_ALL", "-DLUA_USE_POSIX", f"-I{src}", "-o", str(exe), str(HERE / "luahost.c"), *sources, "-lm"], check=True)
+            return exe
+
+        # Lua as the Windows module makes it: its seed the constant 'MPFV'
+        script = t / "order.lua"
+        script.write_text(ORDER)
+        (t / "seed.c").write_text((src / "lstate.c").read_text().replace("g->seed = makeseed(L);", "g->seed = 0x4D504656u;"))
+        assert "0x4D504656u" in (t / "seed.c").read_text()
+        fixed = build("fixed", "-O2", [str(t / "seed.c") if Path(f).name == "lstate.c" else f for f in files])
+        right = run(fixed, "order-fixed", session=False, args_=[str(script)])[0].stdout.splitlines()[-1]
+
         for i, way in enumerate(WAYS):
+            (t / str(i)).mkdir()
             exe = t / str(i) / "TransportFever3"
-            exe.parent.mkdir()
             sources = files
             if way == INLINE:
                 (exe.parent / "lapi_inline.c").write_text(LAPI)
                 sources = [str(exe.parent / "lapi_inline.c") if Path(f).name == "lapi.c" else f for f in files]
-            subprocess.run([*cc, *way.split(), "-w", "-DLUA_COMPAT_ALL", "-DLUA_USE_POSIX", f"-I{src}", "-o", str(exe), str(HERE / "luahost.c"), *sources, "-lm"], check=True)
+            build(str(i), way, sources)
+            r, log = run(exe, f"order{i}", args_=[str(script)])
+            got = r.stdout.splitlines()[-1:]
+            check("Lua string hash seed: fixed at program+" in log and got == [right], f"{way}: Lua's seed is the Windows module's, the tables' order too", f"{got} {right} {log}")
+            if i == 0:
+                free, log = run(exe, "order-off", args_=[str(script)], MPFEVER_LUASEED="0")
+                check(free.returncode == 0 and "MPFEVER_LUASEED=0" in log and free.stdout.splitlines()[-1:] != [right], "MPFEVER_LUASEED=0: the game's own", free.stdout + log)
             plain, _ = run(exe, f"plain{i}", session=False)
             check(plain.returncode == 0 and "MPFEVER" not in plain.stdout, f"{way}: no session, nothing added", plain.stderr)
             r, log = run(exe, f"on{i}")

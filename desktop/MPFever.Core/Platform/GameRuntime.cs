@@ -380,7 +380,7 @@ namespace MPFever
         }
         /// <summary>The lines of native.log about the menu, whole ones only, without their time.</summary>
         internal static IEnumerable<string> MenuLines(string log) => log.Substring(0, log.LastIndexOf('\n') + 1).Split('\n').Select(l => l.TrimEnd('\r'))
-            .Select(l => l.Substring(l.IndexOf(' ') + 1)).Where(l => l.StartsWith("lua_load: ", StringComparison.Ordinal) || l.StartsWith("main menu: ", StringComparison.Ordinal));
+            .Select(l => l.Substring(l.IndexOf(' ') + 1)).Where(l => l.StartsWith("lua_load: ", StringComparison.Ordinal) || l.StartsWith("main menu: ", StringComparison.Ordinal) || l.StartsWith("Lua string hash seed: ", StringComparison.Ordinal));
         /// <summary>The library's path as the loader takes it: both lists end a name at ":", LD_PRELOAD at a space too. Such a path, and on macOS any:
         /// a copy in the session's folder.</summary>
         internal static string Loadable(string file, string sessionDir)

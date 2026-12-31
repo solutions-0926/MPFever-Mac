@@ -48,7 +48,7 @@ end. A script stands in for the game; the Windows launcher is the real `MPFever.
 | Dedicated server under Wine and Xvfb with a stand-in: settings, start, console, save, crash and restart, SIGTERM, Ctrl+C (`tests/test_linux_server.py`) | PASS |
 | `libmpfever.so` x86-64: loading, sleep outside a session, unknown build, signatures, mathematics | PASS |
 | `libmpfever.so` ARM64 (qemu) | PASS |
-| `libmpfever.dylib` ARM64 and x86-64, on Macs: the same, and Lua's seed on memory laid out as the game's | PASS |
+| `libmpfever.dylib` ARM64 and x86-64, on Macs: the same; ARM64: Lua's seed in a real Lua 5.2 (`test_luahook.py`) | PASS |
 | The menu's hook (`lua_load`) in programs with a real Lua 5.2, ARM64 under qemu, five ways of compiling | PASS |
 | The menu's hook in the real Mac game | NOT TESTED |
 | `winhttp.dll` under Wine in a stand-in: loaded, passes calls on, mathematics | PASS |
@@ -65,7 +65,6 @@ end. A script stands in for the game; the Windows launcher is the real `MPFever.
 * Simulation determinism between a Windows PC and Proton: it follows from the same executable and module; it was not measured.
 * Steam invitations and Steam networking under Proton; Steam Deck; Heroic with a real installation.
 * CrossOver and Whisky: only finding a bottle was tested, with made-up folders.
-* `libmpfever.dylib` in the real Mac game. Older probes of this repository (branch `mac-wine-support`) report that loading this way and
-  changing Lua's seed worked there with build 26129055; that is their result, not one of this port.
+* Lua's constant seed in the real Mac game, and whether a Mac and a Windows game then stay the same.
 * Signing with an Apple Developer ID and notarisation: no certificate.
 * A published release, and an update from one.

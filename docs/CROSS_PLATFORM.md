@@ -4,8 +4,9 @@ What runs where, how it was ported, and what has **not** been tested. The measur
 [TEST_REPORT.md](TEST_REPORT.md), the build in [BUILDING.md](BUILDING.md), the native modules in
 [NATIVE_INTEGRATION.md](NATIVE_INTEGRATION.md), the server in [LINUX-SERVER.md](LINUX-SERVER.md).
 
-> No session with the real game has been played with this port yet: Transport Fever 3 was not available where it was made.
-> Everything below that needs the game is marked **not tested**.
+> Played with the real game so far: the native Mac game as host and a Windows game, over Steam. Joining, loading and starting worked,
+> then the two worlds drifted apart and were resynchronised ([NATIVE_INTEGRATION.md](NATIVE_INTEGRATION.md)). Nothing else that needs
+> the game is tested; it is marked **not tested** below.
 
 ## Which game to use
 
@@ -104,11 +105,11 @@ build, under Proton and Wine too, sends nothing new and works with the released 
 
 ## Remaining limits
 
-1. Not one session was played with the real game on any of the new platforms.
-2. No engine hook in native games (one constant in one Mac build aside), and none is guessed. What is
+1. A Mac and a Windows game in one session drift apart; under Linux, Proton, Wine or CrossOver no session was played with the real game.
+2. No engine hook in native games (the menu page and Lua's hash seed aside), and none is guessed. What is
    needed: a native build, its signatures found and checked in the running game, then hooks for its calling convention (System V,
    ARM64).
 3. No official plug-in interface for native code is known; the documented Lua mod interface is what the mod uses already.
 4. The game needs a display server even as a dedicated server (Xvfb is enough) and a Vulkan driver.
 5. Steam invitations and networking through Steam under Proton: not tested; IP and relay do not depend on it.
-6. macOS: the launcher ran on build machines only (self-test, window open for 12 s); nobody has used it on a Mac yet.
+6. macOS: the launcher was used on one Mac with Apple Silicon (macOS 26.3.1); on others it ran on build machines only.

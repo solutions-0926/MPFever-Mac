@@ -183,6 +183,79 @@ static void* Find(const GameImage& g, char* why, size_t size)
     return (void*)(uintptr_t)f;
 }
 
+// Lua's string hash seed. lua_newstate makes it from the time and from memory addresses, so pairs() goes through a table with string
+// keys in another order in every game, and the towns' scripts decide in that order: the Windows module makes it constant
+// (PatchLuaSeed), and here it becomes the same constant, or a Mac's and a Windows game would still differ. No address either: the
+// place ends with  str wN,[xM,#0x120]  (g->seed = makeseed(L)), and before it
+//  A. luaS_hash is built in: 16 rounds "lsl #5 ; add ..,lsr #2 ; add wA,wA,.. ; eor wN,wA,wN", or
+//  B. it is called for 32 bytes ("mov w1,#0x20 ; .. ; bl"), after a call of time, which gets a 0.
+// Exactly one such place: its last two instructions before the store become the constant. Otherwise nothing is touched, and the log
+// has the words there.
+static const uint32_t SEED = 0x4D504656;                                         // 'MPFV'
+
+static bool Branches(uint32_t w) { return (w & 0x1c000000) == 0x14000000 && w != 0xd503201f; }      // (not nop)
+static bool Writes(uint32_t w, uint32_t r) { return (w & 0x0e000000) != 0x0e000000 && Rd(w) == r; }     // (as far as told here: not the floating point ones)
+// Is the store at word p the one of the seed? 0: no, 1: like it, but its end is not known, 2: A, 3: B
+static int SeedPlace(const uint32_t* t, size_t p, size_t* first, size_t* second)
+{
+    if (p < 220 || (t[p] & 0xfffffc00) != 0xb9012000) return 0;
+    uint32_t v = Rd(t[p]);
+    size_t a, b, rounds = 0;
+    for (size_t k = p - 150; k < p; k++) if ((t[k] & 0xffe0fc00) == 0x0b400800) rounds++;                    // add wA,wB,wC,lsr #2
+    // (the compiler may put a few instructions of what follows in between: none that jumps or writes the seed's register)
+    if (rounds >= 12) {
+        for (b = p - 1; !((t[b] & 0xffe0fc00) == 0x4a000000 && Rd(t[b]) == v); b--) if (b < p - 12 || Writes(t[b], v) || Branches(t[b])) return 1;
+        uint32_t sum = Rn(t[b]) == v ? Rm(t[b]) : Rm(t[b]) == v ? Rn(t[b]) : 32;
+        for (a = b - 1; !((t[a] & 0x7f000000) == 0x0b000000 && Rd(t[a]) == sum); a--) if (a < b - 12 || Writes(t[a], v) || Branches(t[a])) return 1;
+        *first = a; *second = b;
+        return 2;
+    }
+    if (rounds || v != 0) return 0;
+    for (b = p - 1; !IsBl(t[b]); b--) if (b < p - 16 || Writes(t[b], 0) || Branches(t[b])) return 0;
+    for (a = b - 1; t[a] != 0x52800401; a--) if (a < b - 12 || Writes(t[a], 0) || Branches(t[a])) return 0;
+    size_t c = a - 1, z;
+    while (c > a - 20 && !IsBl(t[c])) if (Branches(t[c--])) return 0;
+    if (!IsBl(t[c])) return 0;
+    for (z = c - 1; t[z] != 0xd2800000 && t[z] != 0xaa1f03e0; z--) if (z < c - 40 || Writes(t[z], 0) || Branches(t[z])) return 0;    // mov x0,#0
+    *first = a; *second = b;
+    return 3;
+}
+
+void FixLuaSeed(const GameImage& g, void (*say)(const char*))
+{
+    char m[1290];
+    if (IsZero("MPFEVER_LUASEED")) { say("Lua string hash seed: the game's own (MPFEVER_LUASEED=0)"); return; }
+    uint32_t* t = (uint32_t*)(uintptr_t)g.text;
+    size_t n = g.textSize / 4, s = 0, a = 0, b = 0, like = 0;
+    int kinds[4] = { 0 };
+    for (int want = 2; want <= 3 && kinds[2] != 1; want++) {                     // (B counts only when there is no A)
+        if (want == 3 && kinds[2]) break;
+        kinds[1] = kinds[want] = 0;
+        for (size_t p = 0; p < n; p++) {
+            size_t x = 0, y = 0;
+            int k = SeedPlace(t, p, &x, &y);
+            if (k == 1) { kinds[1]++; like = p; }
+            if (k == want) { kinds[want]++; s = p; a = x; b = y; }
+        }
+    }
+    if (kinds[2] + kinds[3] == 1) {
+        uint32_t v = Rd(t[s]), low = 0x52800000 | (SEED & 0xffff) << 5 | v, high = 0x72a00000 | (SEED >> 16) << 5 | v;    // movz, movk
+        size_t place = (size_t)((const uint8_t*)&t[a] - g.base);
+        int r = PlatformPatch(&t[a], &low, 1);
+        if (!r) r = PlatformPatch(&t[b], &high, 1);
+        if (r) snprintf(m, sizeof(m), "Lua string hash seed: NOT fixed, the system refused the change (%d)", r);
+        else snprintf(m, sizeof(m), "Lua string hash seed: fixed at program+%#zx (same table order on every game)", place);
+        say(m);
+        return;
+    }
+    int len = snprintf(m, sizeof(m), "Lua string hash seed: NOT fixed: %d places are like it, %d end otherwise", kinds[2] + kinds[3], kinds[1]);
+    if (kinds[1]) {
+        len += snprintf(m + len, sizeof(m) - (size_t)len, "; the last at program+%#zx:", (size_t)((const uint8_t*)&t[like] - g.base));
+        for (size_t k = like - 40; k < like + 4 && k < n && len < (int)sizeof(m) - 12; k++) len += snprintf(m + len, sizeof(m) - (size_t)len, " %08x", t[k]);
+    }
+    say(m);
+}
+
 void InstallLuaHook(const GameImage& g, void (*say)(const char*), void (*sayLater)(const char*))
 {
     char why[400], m[500];
@@ -204,5 +277,6 @@ void InstallLuaHook(const GameImage& g, void (*say)(const char*), void (*sayLate
     say(m);
 }
 #else
+void FixLuaSeed(const GameImage&, void (*say)(const char*)) { say("Lua string hash seed: the game's own: ARM64 builds of the game only"); }
 void InstallLuaHook(const GameImage&, void (*say)(const char*), void (*)(const char*)) { say("lua_load: not hooked: ARM64 builds of the game only"); }
 #endif

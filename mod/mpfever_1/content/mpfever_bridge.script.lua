@@ -19202,7 +19202,20 @@ G.guiUpdateBody = function(userParams, state, guiState)
 			pcall(G.featChat, C.T("Ce jeu tourne avec l'ancien module natif de MPFever (le jeu était ouvert pendant la mise à jour) : il va dériver des autres. Fermez le jeu, puis relancez MPFever.",
 				"This game runs MPFever's old native module (the game was open during the update): it will drift from the others. Close the game, then start MPFever again."))
 		end
-		send("hello", { name = C.NAME, role = C.ROLE, build = getBuildVersion and getBuildVersion() or "?", time = gameTime(), mv = C.MODVERSION,
+		-- (Mac and Windows in one session) the order in which pairs() goes through a table, with string keys (Lua's hash seed) and with
+		-- numbers: the same text on two games, or their scripts take things in another order. "bilgchkjedaf agcihbeldkfj chbkalegjdif" is
+		-- Lua 5.2's own with MPFever's seed. For the host's log, nothing is decided by it.
+		local ord
+		pcall(function()
+			local function order(key)
+				local t, o = {}, {}
+				for i = 1, 12 do t[key(i)] = i end
+				for _, i in pairs(t) do o[#o + 1] = string.char(96 + i) end
+				return table.concat(o)
+			end
+			ord = order(function(i) return "key" .. i * 7 end) .. " " .. order(function(i) return i * 1009 + 5 end) .. " " .. order(function(i) return i * 1009.25 end)
+		end)
+		send("hello", { name = C.NAME, ord = ord, role = C.ROLE, build = getBuildVersion and getBuildVersion() or "?", time = gameTime(), mv = C.MODVERSION,
 			personserial = os.getenv("MPFEVER_PERSONSERIAL") == "1" or nil, vehserial = os.getenv("MPFEVER_VEHSERIAL") == "1" or nil, nat = nat, fx = fx,
 			natver = natver, natold = natold or nil })
 	end

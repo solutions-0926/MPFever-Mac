@@ -63,12 +63,8 @@ def unix(build, runner):
         check(r.stdout != plain.stdout, "  and they are not the system's own")
         r = run(session=t / "s2", MPFEVER_MATH="0")
         check(r.stdout == plain.stdout and "MPFEVER_MATH=0" in r.stderr, "MPFEVER_MATH=0: the system's mathematics", r.stderr)
-        seed = run(session=t / "s-seed", args_=["--seed"]).stdout.strip()
-        if MAC and platform.machine() == "arm64":
-            check(seed == "seed: other 0 unchanged, short 0, done 1 right, again 0", "Lua's seed: changed only where the three instructions are the known ones", seed)
-            check("Lua string hash seed: NOT fixed (not the known game build)" in log, "  another program: left alone", log)
-        else:
-            check(seed == "seed: not in this module" and "hash seed" not in log, "no place of the engine in this system's module", seed)
+        if platform.machine() in ("arm64", "aarch64") or runner:
+            check("Lua string hash seed: NOT fixed: 0 places are like it, 0 end otherwise" in log, "a program without Lua: no seed changed", log)
         other = t / "steam"
         shutil.copy2(game, other)
         r = run(exe=other, session=t / "s3")
