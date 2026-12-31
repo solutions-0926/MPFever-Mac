@@ -49,7 +49,9 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     for the game.
   * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed
     Vulkan Portability library doesn't implement the VK_KHR_surface extension". The crash dump lists the game's `libvulkan` but no
-    MoltenVK. This build finds its graphics driver only when it is started in another way than directly; how is not known yet.
+    MoltenVK. Given the game's `libkosmickrisp_icd.json` in
+    `VK_DRIVER_FILES`, it found the graphics card and ended at "Couldn't find extension VK_EXT_calibrated_timestamps". So Steam's
+    start tells the game another driver; `trace-game.sh` now reads which from a game started by Steam.
     The launcher starts the game directly too, so it probably meets the same.
 
 This library itself has not been loaded into the real Mac game; the facts above come from those probes.

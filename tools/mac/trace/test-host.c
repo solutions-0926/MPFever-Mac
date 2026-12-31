@@ -32,7 +32,7 @@ int main(void)
     pthread_t t[4];
     for (u64 i = 0; i < 4; i++) pthread_create(&t[i], 0, work, (void*)i);
     for (int i = 0; i < 4; i++) pthread_join(t[i], 0);
-    usleep(1500000);
+    usleep(3000000);
     printf("host sees %s\n", getenv("VK_DRIVER_FILES") ? getenv("VK_DRIVER_FILES") : "no driver");
     printf("wrong results: %d\n", g_wrong);
     return g_wrong ? 1 : 0;

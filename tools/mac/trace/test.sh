@@ -39,8 +39,17 @@ echo "PASS: another build is left alone"
 # the graphics driver's description: written for a driver that lies alone, and the game's own one is preferred
 grep -q "^driver description: .*/kit/moltenvk_icd.json$" "$T/out.txt"
 grep -q "some place/libMoltenVK.dylib" "$T/kit/moltenvk_icd.json"
-mkdir -p "$T/game/vulkan/icd.d"; echo '{"ICD":{"library_path":"../x.dylib"}}' > "$T/game/vulkan/icd.d/MoltenVK_icd.json"
+mkdir -p "$T/game/icd.d"; echo '{"ICD":{"library_path":"./libvulkan_kosmickrisp.dylib"}}' > "$T/game/icd.d/a_icd.json"
+echo '{"ICD":{"library_path":"./libMoltenVK.dylib"}}' > "$T/game/icd.d/b_icd.json"
 bash "$T/kit/trace-game.sh" "$T/game"
-grep -q "^driver description: .*/vulkan/icd.d/MoltenVK_icd.json$" "$T/out.txt"
-grep -q "^host sees .*/vulkan/icd.d/MoltenVK_icd.json$" "$T/kit/game-output.txt"
+grep -q "^driver description: .*/icd.d/b_icd.json$" "$T/out.txt"
+grep -q "^host sees .*/icd.d/b_icd.json$" "$T/kit/game-output.txt"
 echo "PASS: the graphics driver's description"
+# what the game was started with is read from the running game, and used again
+VK_DRIVER_FILES="$T/game/some place/x y.json" SECRET=abc "$T/game/TransportFever3" > /dev/null &
+sleep 0.5
+bash "$T/kit/trace-game.sh" "$T/game"; wait
+grep -q "^driver description: .*/some place/x y.json$" "$T/out.txt" || { cat "$T/out.txt"; exit 1; }
+grep -q "^host sees .*/some place/x y.json$" "$T/kit/game-output.txt"
+! grep -q "SECRET" "$T/out.txt"
+echo "PASS: the driver of the running game"
