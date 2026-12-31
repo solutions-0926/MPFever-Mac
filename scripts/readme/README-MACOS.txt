@@ -18,7 +18,7 @@ macOS version of the game computes differently and cannot play with them.
 
 NEEDS: macOS @MIN_MACOS@ or later (what .NET 10 supports).
 FILES: settings and logs are in ~/Library/Application Support/MPFever.
-UPDATES: take the new package by hand and replace the application.
+UPDATES: MPFever installs a new release by itself when it can write to its place (autoupdate=0 in mpfever_settings.txt: never).
 SHA256SUMS on the release's page: shasum -a 256 -c --ignore-missing SHA256SUMS
 
 README.txt, INSTALL.txt: written for the Windows program; the way a session works is the same.

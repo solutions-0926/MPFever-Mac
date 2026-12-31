@@ -18,7 +18,7 @@ NEEDS: glibc 2.27 or later, ICU (libicu), OpenSSL, X11 or XWayland, fontconfig. 
   sudo apt install libicu-dev libfontconfig1 libx11-6 libice6 libsm6
 
 FILES: settings and logs are in this folder when it can be written, else in ~/.local/share/MPFever.
-UPDATES: take the new MPFever-Linux-x64.tar.gz by hand and extract it over this folder.
+UPDATES: MPFever installs a new release by itself when this folder can be written (autoupdate=0 in mpfever_settings.txt: never).
 SHA256SUMS on the release's page: sha256sum -c --ignore-missing SHA256SUMS
 
 README.txt, INSTALL.txt: written for the Windows program; the way a session works is the same.

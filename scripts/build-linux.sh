@@ -52,7 +52,7 @@ say "MPFever $VERSION, commit $COMMIT"
 get_winhttp
 
 step "native library"
-cmake -S "$ROOT/native" -B "$BUILD/native" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-include $ROOT/scripts/linux/old-glibc.h -ffile-prefix-map=$ROOT/=/_/"
+cmake -S "$ROOT/native" -B "$BUILD/native" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-ffile-prefix-map=$ROOT/=/_/"
 cmake --build "$BUILD/native" -j "$JOBS"
 native_tests "$BUILD/native"
 
@@ -68,6 +68,7 @@ fi
 {
     echo "  Tested by the build, on $(sed -n 's/^PRETTY_NAME="*\([^"]*\)"*$/\1/p' /etc/os-release): compiled without a warning; this package unpacked, then"
     echo "  MPFever --version, --check and --selftest; the native library loaded into a stand-in program (not the game)."
+    if [ $WINE_TESTED = 1 ]; then echo "  winhttp.dll was loaded by a stand-in program under Wine."; fi
     if [ $WINDOW = 1 ]; then echo "  The launcher's window was opened."; else echo "  The launcher's window was not opened."; fi
     echo "  NOT tested: the start of Transport Fever 3 (Proton, Wine or native), a real multiplayer session, savegames and"
     echo "  mods in the real game."
@@ -114,7 +115,7 @@ Description: multiplayer for Transport Fever 3 (experimental)
 CONTROL
     find "$R" -type d -exec chmod 755 {} +
     find "$R/DEBIAN" "$R/usr/share" -type f -exec chmod 644 {} +
-    dpkg-deb --root-owner-group -Zxz --build "$R" "$BUILD/out/$DEB_FILE"
+    DPKG_DEB_THREADS_MAX="$JOBS" dpkg-deb --root-owner-group -Zxz --build "$R" "$BUILD/out/$DEB_FILE"
     mkdir "$BUILD/deb-test"
     dpkg-deb -x "$BUILD/out/$DEB_FILE" "$BUILD/deb-test"
     [ "$(HOME="$SMOKE/home" "$BUILD/deb-test/opt/mpfever/MPFever" --version)" = "$VERSION" ] || fail "the program of the Debian package does not start"
