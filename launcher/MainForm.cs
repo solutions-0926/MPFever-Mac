@@ -758,7 +758,12 @@ namespace MPFever
         /// card's buttons, still clickable until the game was started, opened a session without the menu's lobby (and a second
         /// game with « Start Transport Fever 3 »), and players took them for the way to play.</summary>
         internal static bool ConnCard(bool dev, string env) => dev || env == "1";
+#if MPF_CROSS
+        // (a native game's main menu has no Multiplayer page: winhttp.dll makes it, in the Windows build only)
+        static bool ConnCardOn => ConnCard(Dev, Environment.GetEnvironmentVariable("MPFEVER_CONNCARD")) || GameRuntime.Current.Exe != null && !GameRuntime.Current.WindowsGame;
+#else
         static bool ConnCardOn => ConnCard(Dev, Environment.GetEnvironmentVariable("MPFEVER_CONNCARD"));
+#endif
 
         /// <summary>(0.7.13) A player's left card in place of the « Connection » card: the settings window (as « ⚙ Settings » of the
         /// bottom bar), Ko-fi and Discord (as the bottom bar's links and the thanks window's buttons), and where to host or join.</summary>

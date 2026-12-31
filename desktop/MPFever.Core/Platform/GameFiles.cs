@@ -31,6 +31,22 @@ namespace MPFever
         static bool IsElf(string f) => Magic(f) == 0x7f454c46;
         static bool IsMachO(string f) { var m = Magic(f); return m == 0xcffaedfe || m == 0xcafebabe || m == 0xcafebabf; }
 
+        /// <summary>The processor a native executable is made for, "x64" or "arm64" (not this program's own: an Intel MPFever runs on
+        /// Apple Silicon too). A file for both, or an unknown one: the computer's.</summary>
+        internal static string ArchOf(string file)
+        {
+            try
+            {
+                var h = new byte[20];
+                using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) f.ReadExactly(h);
+                int machine = h[18] | h[19] << 8, cpu = BitConverter.ToInt32(h, 4);
+                if (IsElf(file)) { if (machine == 62) return "x64"; if (machine == 183) return "arm64"; }
+                else if (Magic(file) == 0xcffaedfe) { if (cpu == 0x01000007) return "x64"; if (cpu == 0x0100000c) return "arm64"; }
+            }
+            catch { }
+            return System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64";
+        }
+
         /// <summary>The game's executable in a folder (or the bundle itself), or null.</summary>
         public static string Executable(string dir, out GameBuild build)
         {
