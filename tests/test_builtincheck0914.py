@@ -151,7 +151,7 @@ check('public static bool BuiltInCheckOn() => Environment.GetEnvironmentVariable
 sc = body(mods, "static Dictionary<string, string> Scan()")
 check('gameMods = Path.Combine(g, "mods"); roots.Add(gameMods); roots.Add(Path.Combine(g, "mods", "release"));' in sc,
       "Scan: the game's mods folder, then mods\\release (the game's own mods)")
-check('if (gameMods != null && string.Equals(root, gameMods, StringComparison.OrdinalIgnoreCase) && !inGame.ContainsKey(id) && File.Exists(Path.Combine(d, "mod.json"))) inGame[id] = d;' in sc,
+check('if (gameMods != null && string.Equals(root, gameMods, StringComparison.OrdinalIgnoreCase) && !inGame.ContainsKey(id) && File.Exists(FileIn(d, "mod.json"))) inGame[id] = d;' in sc,
       "  a folder with a mod.json directly in <game>\\mods is a player's copy; mods\\release never is")
 check("lock (copiesGate) gameCopies = inGame;" in sc, "  kept by the scan")
 gcp = body(mods, "public static string GameCopy(string id)")

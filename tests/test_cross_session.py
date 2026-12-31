@@ -102,7 +102,7 @@ def end(p):
 
 
 def sessions(tmp, name):
-    return glob.glob(os.path.join(glob.escape(tmp), "home-" + name, "**", "mock_start.json"), recursive=True)
+    return [os.path.join(d, "mock_start.json") for d, _, files in os.walk(os.path.join(tmp, "home-" + name)) if "mock_start.json" in files]
 
 
 def launcher_log(data):

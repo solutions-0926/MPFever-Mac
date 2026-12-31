@@ -38,6 +38,7 @@ namespace MPFever
     // the launcher's folders (Shell.cs): the relay has its own settings
     static class Shell
     {
+        public static void Replace(string path, System.Action<string> write) => write(path);
         public static string ProgramDir => AppContext.BaseDirectory;
         public static string DataDir => AppContext.BaseDirectory;
         public static string ProgramForGame => "";
