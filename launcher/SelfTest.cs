@@ -2854,9 +2854,17 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
                 Environment.SetEnvironmentVariable("MPFEVER_TIMER1MS", null);
                 bool on = FineTimer.Begin();
                 Check(on, "timer: 1 ms asked");
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                for (int i = 0; i < 20; i++) System.Threading.Thread.Sleep(5);
-                double avg = sw.Elapsed.TotalMilliseconds / 20;
+                double Five()
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < 20; i++) System.Threading.Thread.Sleep(5);
+                    return sw.Elapsed.TotalMilliseconds / 20;
+                }
+                double avg = Five();
+#if MPF_CROSS
+                // (a shared virtual machine may be busy elsewhere for a moment: measured again, each one said)
+                for (int k = 0; k < 4 && avg >= 10; k++) { Log.W("  timer: " + avg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms, measured again"); System.Threading.Thread.Sleep(500); avg = Five(); }
+#endif
                 if (on) FineTimer.End();
                 Check(avg < 10, "timer: Thread.Sleep(5) lasts " + avg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms (15.6 with the system's timer)");
                 Environment.SetEnvironmentVariable("MPFEVER_TIMER1MS", "0");

@@ -145,13 +145,17 @@ namespace MPFever
         {
             if (!Wanted()) return false;
 #if MPF_CROSS
-            return true;   // (Linux and macOS wake a sleeping thread to the millisecond by themselves)
+            return !Shell.IsMac || MacActivity.Begin();   // (Linux wakes a sleeping thread to the millisecond by itself)
 #else
             KeepResolution();
             try { return timeBeginPeriod(1) == 0; } catch { return false; }
 #endif
         }
+#if MPF_CROSS
+        public static void End() { if (Shell.IsMac) MacActivity.End(); }
+#else
         public static void End() { try { timeEndPeriod(1); } catch { } }
+#endif
     }
 
     sealed partial class MainForm : Form
