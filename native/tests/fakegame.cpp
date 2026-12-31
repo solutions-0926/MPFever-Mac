@@ -14,6 +14,11 @@
 #include <unistd.h>
 #endif
 typedef unsigned long long u64;
+#if defined(_WIN32)
+// The Windows module reads a few places of the engine before it compares them with what it knows (PatchScriptPool): the image has
+// to be as large as the game's.
+__declspec(dllexport) char asLargeAsTheGame[96 << 20];
+#endif
 
 #define ONE(X) X(sin) X(cos) X(tan) X(asin) X(acos) X(atan) X(sinh) X(cosh) X(tanh) X(exp) X(exp2) X(log) X(log2) X(log10)
 #define ONEF(X) X(sinf) X(cosf) X(tanf) X(asinf) X(acosf) X(atanf) X(tanhf) X(expf) X(exp2f) X(logf) X(log2f) X(log10f)
@@ -33,6 +38,18 @@ TWO(D)
 TWOF(D)
 #undef D
 }
+
+#if !defined(_WIN32)
+// places for the signature test: one that is there once, one twice (never run)
+#if defined(__APPLE__)
+__asm__(".section __TEXT,__text\n");
+#else
+__asm__(".text\n");
+#endif
+__asm__(".byte 0xd6,0x4d,0x50,0x46,0x01,0x4f,0x4e,0x43,0x45,0x91,0x5a,0x33\n"
+        ".byte 0xd6,0x4d,0x50,0x46,0x02,0x54,0x57,0x4f,0x58,0x91,0x5a,0x34\n"
+        ".byte 0xd6,0x4d,0x50,0x46,0x02,0x54,0x57,0x4f,0x58,0x91,0x5a,0x34\n");
+#endif
 
 static u64 seed;
 static u64 Next() { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return seed; }

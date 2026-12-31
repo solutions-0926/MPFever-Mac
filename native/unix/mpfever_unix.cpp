@@ -102,6 +102,16 @@ static int Matches(const GameImage& g, const char* pat, size_t* at)
     return found;
 }
 
+// the next word of a line, cut out of it ("" at its end)
+static char* Word(char** s)
+{
+    char* p = *s + strspn(*s, " \t\r\n");
+    char* e = p + strcspn(p, " \t\r\n");
+    if (*e) *e++ = 0;
+    *s = e;
+    return p;
+}
+
 static void Signatures(const GameImage& g)
 {
     char path[1100], line[1200];
@@ -112,20 +122,20 @@ static void Signatures(const GameImage& g)
     bool mine = false, valid = false, named = false;
     int ok = 0, bad = 0;
     while (fgets(line, sizeof(line), f)) {
-        char what[8], a[64], b[96], c[16];
         if (line[0] == '#') continue;
-        if (sscanf(line, "%7s", what) != 1) continue;
+        char* rest = line;
+        const char* what = Word(&rest);
         if (!strcmp(what, "build")) {
-            mine = sscanf(line, "%*s %63s %95s %15s", a, b, c) == 3 && !strcmp(a, PlatformName()) && g.id[0] && !strcasecmp(b, g.id);
+            const char *a = Word(&rest), *b = Word(&rest), *c = Word(&rest);
+            mine = !strcmp(a, PlatformName()) && g.id[0] && !strcasecmp(b, g.id);
             if (mine) { named = true; valid = !strcmp(c, "validated"); }
         } else if (!strcmp(what, "sig") && mine && valid) {
-            int skip = 0;
-            if (sscanf(line, "%*s %63s %n", a, &skip) < 1 || !skip) continue;
+            const char* a = Word(&rest);
             size_t at = 0;
-            int n = Matches(g, line + skip, &at);
+            int n = Matches(g, rest, &at);
             char m[200];
-            if (n == 1) { ok++; snprintf(m, sizeof(m), "signature %s: at text+%#zx", a, at); }
-            else { bad++; snprintf(m, sizeof(m), "signature %s: %s", a, n < 0 ? "not a signature" : n ? "more than one place" : "not found"); }
+            if (n == 1) { ok++; snprintf(m, sizeof(m), "signature %.60s: at text+%#zx", a, at); }
+            else { bad++; snprintf(m, sizeof(m), "signature %.60s: %s", a, n < 0 ? "not a signature" : n ? "more than one place" : "not found"); }
             Line(m);
         }
     }
