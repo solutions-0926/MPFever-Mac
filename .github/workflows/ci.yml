@@ -31,6 +31,13 @@ jobs:
           cmd /c build.bat 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # (the archive under its name in a release, MPFever-Windows-x64.zip, unpacked and tested: scripts/build-windows.ps1)
+      - name: Windows package
+        shell: pwsh
+        run: |
+          ./scripts/build-windows.ps1 -SkipBuild *>&1 | Tee-Object -FilePath build.log -Append
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       # (what failed, as an annotation of the run: readable without signing in, unlike the log)
       - name: Why it failed
         if: failure()
@@ -49,6 +56,13 @@ jobs:
           name: MPFever-${{ github.sha }}
           path: release/*.zip
           retention-days: 14
+
+  # The Linux and macOS packages (docs/BUILDING.md), each built and tested on its own system, with the winhttp.dll of the job above.
+  packages:
+    needs: build
+    uses: ./.github/workflows/packages.yml
+    with:
+      windows_artifact: MPFever-${{ github.sha }}
 
   # The relay (relay/, docs/RELAY.md), NOT the dedicated server (that one is MPFever.exe --server, built above with the
   # launcher): no game in it. Built with a warning as an error, its self-test (real clients, no game) and the self-contained linux-x64

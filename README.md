@@ -22,6 +22,7 @@ Each player plays in their own copy of the game. MPFever replays every player's 
 
 - [Before you start](#before-you-start)
 - [Install and play](#install-and-play)
+- [Linux and macOS](#linux-and-macos)
 - [What you can do](#what-you-can-do)
 - [Mods](#mods)
 - [Known limitations](#known-limitations)
@@ -60,6 +61,23 @@ Each player plays in their own copy of the game. MPFever replays every player's 
 Players can also join a game already running, and a lost connection reconnects by itself.
 
 **Ports:** most of the time there is nothing to do. MPFever opens the host's port (28090, TCP) on the router by itself. If it can't (some providers share one address between customers), the launcher's log says so: forward the port by hand, use IPv6, or use a dedicated server. Details: [INSTALL](docs/INSTALL.txt).
+
+## Linux and macOS
+
+This repository adds a launcher for Linux and macOS, with the same functions as the Windows one. To play with everybody, it runs the **Windows** version of the game: only the same build computes the same world.
+
+| | Package | The game |
+|---|---|---|
+| Linux (x64) | `MPFever-Linux-x64.tar.gz` | from Steam with **Proton** (the game's Properties > Compatibility; start it once from Steam first), or GOG / Epic through Heroic |
+| Mac, Apple Silicon | `MPFever-macOS-arm64.zip` | the Windows version in CrossOver or Whisky, with the Windows Steam in the same bottle |
+| Mac, Intel | `MPFever-macOS-x64.zip` | the same |
+
+1. Unpack the archive and start `MPFever` (`MPFever.app` on a Mac: right click > Open the first time).
+2. `MPFever --check` in a terminal tells what was found: the game, Proton or Wine, Steam, and what is missing.
+
+The game's native Linux and Mac versions start too, but they can only play among themselves, without MPFever's engine hooks: experimental.
+
+**What was tested and what was not:** [docs/TEST_REPORT.md](docs/TEST_REPORT.md). No session with the real game has been played with these packages yet. Details, compatibility and limits: [docs/CROSS_PLATFORM.md](docs/CROSS_PLATFORM.md). Server without a display: [docs/LINUX-SERVER.md](docs/LINUX-SERVER.md).
 
 ## What you can do
 
@@ -167,7 +185,7 @@ The mods tested so far are listed in [MODS](docs/MODS.md). Mod authors: see [MOD
 ## Known limitations
 
 - **One company per player:** a merger into the savegame's company leaves the merged company's loans behind (they are the game's own loans).
-- **Windows only** (Steam, GOG and Epic copies). Linux and Steam Deck players report that it runs through Proton (see INSTALL.txt; I haven't tested it).
+- **Linux and macOS: new, not yet played with the real game.** See [Linux and macOS](#linux-and-macos).
 - **One company per player: the game's achievements** are counted for the savegame's company only (the game's own scripts see that company alone).
 - **Small drifts of vehicles and passengers** can happen. They are repaired by a reload if they last.
 - **Two players changing the same place within about two seconds**: the build made second is left out on every game when it no longer fits the place, and has to be made again (with one company per player, the chat tells its player).
@@ -226,7 +244,9 @@ build.bat
 
 It builds `native\out\winhttp.dll` and `launcher\bin\Release\MPFever.exe`, runs the tests (below), and makes the archives in `release\` only when they all pass. A compiler warning stops the build too.
 
-The published archives are built on GitHub by the [Release build](.github/workflows/release.yml) workflow, started by hand: the same `build.bat`, from the repository's code, then the signature of `MPFever.exe` and `winhttp.dll` (see [Code signing policy](#code-signing-policy)). It publishes nothing: its archives are tested, then attached to a release by hand.
+The published archives are built on GitHub by the [Release build](.github/workflows/release.yml) workflow, started by hand: the same `build.bat`, from the repository's code, then the signature of `MPFever.exe` and `winhttp.dll` (see [Code signing policy](#code-signing-policy)). It publishes nothing: its archives are tested, then attached to a release by hand (or put into a draft release, with *draft* ticked, that a person publishes).
+
+The packages for Linux and macOS (experimental, not tested with the game), and all of them together for a release: [BUILDING](docs/BUILDING.md).
 
 ### Game updates and signatures
 

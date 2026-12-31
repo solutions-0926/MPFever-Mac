@@ -58,6 +58,14 @@ do
 end
 
 C.DIR = os.getenv("MPFEVER_DIR")
+-- (a native Linux or macOS game: the session's folder is /home/..., where the backslash of the names built here is no separator.
+-- On Windows, and in the Windows game under Proton or Wine, the folder has one: nothing changes)
+function C.unixIO(io, dir)
+	local bs = string.char(92)
+	if not io or not dir or dir:sub(1, 1) ~= "/" or dir:find(bs, 1, true) then return io end
+	return setmetatable({ open = function(name, mode) return io.open((tostring(name):gsub(bs, "/")), mode) end }, { __index = io })
+end
+C.IO = C.unixIO(C.IO, C.DIR)
 C.NAME = os.getenv("MPFEVER_NAME") or "player"
 C.ROLE = os.getenv("MPFEVER_ROLE") or "solo"
 -- the game of a dedicated server (MPFever.exe --server): it hosts the world and plays no company of its own

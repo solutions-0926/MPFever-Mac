@@ -953,9 +953,9 @@ namespace MPFever
 #if MPF_CROSS
             if (ServerCli.Running)
             {
-                // (the release's server archive is the Windows one; this server is updated by its administrator)
+                // (a new process started by this one would leave the service that runs it: its administrator updates it)
                 pendingUpdate = null;
-                Log.Warn("MPFever " + u.Version + " is published: this server does not install it by itself, install its Linux package.");
+                Log.Warn("MPFever " + u.Version + " is published: this server does not install it by itself, install its package.");
                 return;
             }
 #endif
