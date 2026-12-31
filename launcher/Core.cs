@@ -2763,6 +2763,10 @@ namespace MPFever
                 if (IsGameDir(d.FullName)) return d.FullName;
                 d = d.Parent;
             }
+#if MPF_CROSS
+            // (macOS: the Windows game in a bottle before the Mac's own, which plays with nobody on Windows; "gamedir" chooses)
+            if (Shell.IsMac) foreach (var p in Bottles.GameDirs(Shell.Home)) return p;
+#endif
             // 2. Steam libraries
             foreach (var lib in SteamLibraries())
             {
@@ -2897,7 +2901,12 @@ namespace MPFever
         public static string SteamPath()
         {
 #if MPF_CROSS
-            if (!WineMode) return SteamUnix.Root();
+            if (!WineMode)
+            {
+                // (macOS: the Windows game in a bottle has its own Steam there)
+                if (Shell.IsMac && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MPFEVER_STEAMPATH")) && Bottles.SteamOf(ChosenDir, Shell.Home) is string b) return b;
+                return SteamUnix.Root();
+            }
 #endif
             // The user's SteamPath can be stale (Steam reinstalled elsewhere: it still named the old folder, where only a
             // library was left, so the mod went nowhere and no savegame was found): the first of these that holds steam.exe,

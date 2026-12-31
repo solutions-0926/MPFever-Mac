@@ -60,6 +60,8 @@ const char* PlatformName()
 #endif
 }
 
+void PlatformPlaces(const GameImage&, void (*)(const char*)) {}      // no native Linux build has been looked at
+
 bool PlatformOwnFolder(char* dir, size_t n)
 {
     Dl_info i;

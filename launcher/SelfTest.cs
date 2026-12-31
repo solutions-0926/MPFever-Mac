@@ -109,6 +109,9 @@ namespace MPFever
             ok &= RunPersonDigest0713();
             ok &= RunReportPrivate0713();
             ok &= RunVersionInfo0714();
+#if MPF_CROSS
+            ok &= CrossSelfTest.Run();
+#endif
             ok &= RunCrashSummary0715();
             ok &= RunSync0717();
             ok &= RunInstall0717();

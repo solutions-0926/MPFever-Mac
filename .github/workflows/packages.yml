@@ -1,0 +1,234 @@
+# The packages for every system (docs/BUILDING.md): MPFever-Windows-x64.zip, MPFever-Linux-x64.tar.gz, MPFever-macOS-arm64.zip and
+# MPFever-macOS-x64.zip, each built, unpacked again and tested on its own system, then checked together, with SHA256SUMS and the
+# release's notes. Called by CI and by "Release build" with the Windows archives they made: the Linux and macOS packages carry that
+# very winhttp.dll (made by MSVC) for the Windows game under Proton, Wine or CrossOver. Started by hand: the Windows archives are
+# made here first. Nothing is published here: "Release build" does it, once every package is there.
+# No game on these machines: what they prove is written in each package's readme.
+name: Packages
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      windows_artifact:
+        description: "The artifact of this run with MPFever-<version>.zip"
+        type: string
+        required: true
+      sign:
+        description: "Sign the macOS packages with the Developer ID of the secrets, when they are set"
+        type: boolean
+        default: false
+    secrets:
+      MACOS_CERTIFICATE_P12:
+        description: "Developer ID Application certificate and key (.p12, base64)"
+        required: false
+      MACOS_CERTIFICATE_PASSWORD:
+        required: false
+      MACOS_SIGN_IDENTITY:
+        required: false
+      MACOS_NOTARY_KEY_P8:
+        description: "App Store Connect API key (.p8, its text)"
+        required: false
+      MACOS_NOTARY_KEY_ID:
+        required: false
+      MACOS_NOTARY_ISSUER:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  windows:
+    if: ${{ !inputs.windows_artifact }}
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Lua for the tests
+        run: python -m pip install lupa==2.8
+
+      - name: Build, test, pack
+        shell: pwsh
+        run: |
+          ./scripts/build-windows.ps1 *>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-windows-x64
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-archives
+          path: release/MPFever-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  unix:
+    needs: windows
+    # (skipped "windows": the caller made the archives)
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    name: ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: Linux-x64
+            os: ubuntu-24.04
+          - package: macOS-arm64
+            os: macos-15
+          - package: macOS-x64
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build xvfb desktop-file-utils wine g++-mingw-w64-x86-64
+
+      - name: Tools (macOS)
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install --quiet ninja
+
+      - name: The Windows archive
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.windows_artifact || 'windows-archives' }}
+          path: windows
+
+      - name: Developer ID
+        if: runner.os == 'macOS' && inputs.sign
+        env:
+          P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          NOTARY_P8: ${{ secrets.MACOS_NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$IDENTITY" ]; then echo "No Developer ID in the secrets: signed ad hoc"; exit 0; fi
+          keychain="$RUNNER_TEMP/sign.keychain-db"
+          password=$(uuidgen)
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/sign.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/sign.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/sign.p12"
+          echo "MACOS_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_P8" ]; then
+            printf '%s' "$NOTARY_P8" > "$RUNNER_TEMP/notary.p8"
+            {
+              echo "MACOS_NOTARY_KEY=$RUNNER_TEMP/notary.p8"
+              echo "MACOS_NOTARY_KEY_ID=$NOTARY_KEY_ID"
+              echo "MACOS_NOTARY_ISSUER=$NOTARY_ISSUER"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build, test, pack
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -o pipefail
+          zip="windows/MPFever-$(python3 scripts/package-release.py version).zip"
+          case "$PACKAGE" in
+            Linux-x64) scripts/build-linux.sh --windows-zip "$zip" --out packages 2>&1 | tee build.log ;;
+            macOS-*) scripts/build-macos.sh "${PACKAGE#macOS-}" --window --windows-zip "$zip" --out packages 2>&1 | tee build.log ;;
+          esac
+
+      # (what failed, as an annotation of the run: readable without signing in, unlike the log)
+      - name: Why it failed
+        if: failure()
+        shell: bash
+        run: |
+          [ -f build.log ] || exit 0
+          text=$({ grep -E 'error|FAIL|missing' build.log | head -n 30; echo '--- end of the log ---'; tail -n 30 build.log; } | sed -e 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
+          echo "::error title=${{ matrix.package }} failed::$text"
+
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-${{ matrix.package }}
+          path: |
+            build.log
+            release/build-*/smoke test/*.log
+            release/build-*/smoke test/native.txt
+            release/build-*/native/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.package }}
+          path: packages/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Developer ID away
+        if: always() && runner.os == 'macOS' && inputs.sign
+        run: |
+          security delete-keychain "$RUNNER_TEMP/sign.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/sign.p12"
+
+  together:
+    needs: unix
+    if: ${{ !cancelled() && needs.unix.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.windows_artifact || 'windows-archives' }}
+          path: in/windows
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: in
+
+      - name: Check them together, checksums, notes
+        run: |
+          python3 scripts/package-release.py collect --in in --out all
+          cat all/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+      - name: All packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-all
+          path: all/*
+          if-no-files-found: error
+          retention-days: 30
