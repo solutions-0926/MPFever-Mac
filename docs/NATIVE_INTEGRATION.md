@@ -96,20 +96,23 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     `tools/mac/find-engine.pl` reads which functions take the frames as a seed.
     Changed since (`native/unix/engine_fixes.cpp`, build 40464 only, each word compared first; **not yet tried in the game**): the
     street field, the seven seeds, the free ids' order, the persons leaving
-    buildings and arriving, the animals in one piece. Not on the Mac: tick epochs, destination candidates,
-    vehicles at a stop, road entries. `MPFEVER_NOORDER=1` (on every game) turns the orders and seeds off, `MPFEVER_NOTOWNFIELD=1` the
+    buildings and arriving, the animals in one piece. Not on the Mac: tick epochs
+    (`1025918b0`, taken for the place, only names them for Lua). `MPFEVER_NOORDER=1` (on every game) turns the orders and seeds off, `MPFEVER_NOTOWNFIELD=1` the
     field, `MPFEVER_NOANIMALSERIAL=1` the animals.
   - **The random numbers themselves.** Both games have the same generator (`minstd_rand`: x * 48271 modulo 2^31-1), but the Windows
     game makes its draws with Microsoft's library, the Mac game with Apple's: a `float` is `(r/127) * 2^-24`, with every `r` above
     `0x7effffff` drawn again, not `r * 2^-31`; a `double` is two numbers divided by 511; a number of a range is a product's upper bits;
     `std::shuffle` goes the other way through the list. Each was read from the Windows game (`tools/dump-win.ps1`) and the Mac's
     (`find-engine.pl draws`); the functions of the two were matched by the line numbers of their checks.
-    `native/unix/engine_draws.cpp` gives the Mac game Microsoft's draws in the simulation: 66 places, four shuffles, and three library
+    `native/unix/engine_draws.cpp` gives the Mac game Microsoft's draws in the simulation: 66 places, the shuffles, and three library
     functions replaced whole; land vehicles are sorted by id before their shuffle, as with the Windows module. All or nothing, build
     40464 only, `MPFEVER_NODRAWS=1` turns it off. Tried outside the game: our draws and the Windows game's own code give the same
     for 10 million draws and 20,000 shuffles; 56 of the places were run inside the Mac game's own code and give the Windows numbers.
-    **Not yet tried in the game.** Left as they are: the making of maps, the interface, and shuffles in functions not read yet
-    (new towns and industries, by the Windows game's).
+    **Not yet tried in the game.** Left as they are: the making of maps and the interface.
+  - Read since (`find-engine.pl rest`), at the same kind of places: the shuffles left (`100782748`, `100a7ff0c`, `100a91e9c`,
+    `100a92a5c`; the last three are the Windows game's `d45a40`, `d5d1a0`, `d5e0c0`, the first one's was not read), and three lists the
+    Windows module keeps in the ids' order: the places a person may go to (`100a89a4c`, Windows `d546a0`), the vehicles at a stop
+    (`100d4db84`, `1099580`), the roads' entries (`EdgeUseManager`, `1039a3868` and `1039a3eb8`; `MPFEVER_NOROADORDER`).
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
   * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed

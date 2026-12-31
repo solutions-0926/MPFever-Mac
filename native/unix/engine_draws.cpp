@@ -7,6 +7,7 @@
 #include "engine_code.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <algorithm>
 
 #if defined(__aarch64__) || defined(__arm64__)
 // ---- Microsoft's draws. A state is the generator's last number g (1..2^31-2); a draw's raw number is g-1.
@@ -102,39 +103,51 @@ enum Kind : uint8_t {
     PAIR,   // fmul v<to>.2s,.., two floats at once
     LANES,  // the first instruction of a std::shuffle: LandVehicleMoveSystem's (sorted first), TransportVehicleSystem's three
     MIX_A, MIX_B, MIX_C,
+    MIX,    // four more shuffles, taken at "sub x<last>,x<end>,#<size of one>"; x<raw> the first. MIX_AT: the seed's address is there
+    MIX_AT,
+    // no draws, but lists kept in the ids' order as the Windows module keeps them, whichever order this game learnt of them in:
+    WAITING,    // str x0,[sp,#144]: the vehicles at a stop
+    PLACES,     // movi v0.2d,#0: the places a person may go to, {first, end} at [sp+88]
+    ROAD,       // str x<raw>,[x<base>,#16]: a road's entry was added, 20 bytes each, {first, end} at [x<base>+8]
 };
-struct Site { uint32_t at, is; Kind kind; int8_t raw, to, state, base; int16_t off; };      // the state's register and place in memory, -1 none, base 31 sp
+struct Site { uint32_t at, is; Kind kind; int8_t raw, to, state, base; int16_t off; uint32_t on; };      // the state's register and place in memory, -1 none, base 31 sp; on: where the code goes on, 0 the next
 static const Site SITES[] = {
-    { 0xa84e10, 0x1e038500, DRAW, 8, 0, -1, 10, 0 }, { 0xa8d8e8, 0x1e038501, DRAW, 8, 1, 9, -1, 0 }, { 0xa9ca44, 0x1e038580, DRAW, 12, 0, 11, -1, 0 },
-    { 0xab58b8, 0x1e038500, DRAW, 8, 0, -1, -1, 0 }, { 0xad5124, 0x1e038520, DRAW, 9, 0, 8, 29, -252 }, { 0xad51b8, 0x1e038500, DRAW, 8, 0, -1, 29, -252 },
-    { 0xae34d8, 0x1e038561, DRAW, 11, 1, 9, -1, 0 }, { 0xae3520, 0x1e038524, DRAW, 9, 4, -1, 31, 412 }, { 0xae3720, 0x1e038540, DRAW, 10, 0, 8, -1, 0 },
-    { 0xae3758, 0x1e038500, DRAW, 8, 0, -1, 31, 412 }, { 0xaf0e1c, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xaf1098, 0x1e038520, DRAW, 9, 0, 8, -1, 0 },
-    { 0xaf16d0, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xaf1bb0, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xb10ee8, 0x1e038540, DRAW, 10, 0, 8, -1, 0 },
-    { 0xb10f28, 0x1e038501, DRAW, 8, 1, -1, -1, 0 }, { 0xb26120, 0x1e038502, DRAW, 8, 2, -1, 31, 372 }, { 0xb27930, 0x1e038500, DRAW, 8, 0, -1, 31, 372 },
-    { 0xb81854, 0x1e038500, DRAW, 8, 0, -1, 21, 376 }, { 0xbc0fd4, 0x1e038500, DRAW, 8, 0, -1, 31, 116 }, { 0xbc13b8, 0x1e038500, DRAW, 8, 0, -1, 31, 116 },
-    { 0xca1b38, 0xb9006fe8, KEEP, -1, -1, 8, 31, 108 }, { 0xca1b5c, 0x1e038501, TURN, 8, 1, -1, -1, 0 }, { 0xd4f5a8, 0x1e621821, WIDE, -1, 1, -1, 31, 208 },
-    { 0xd4fa04, 0x1e621821, WIDE, -1, 1, 20, -1, 0 }, { 0xd7212c, 0x1e038500, DRAW, 8, 0, -1, -1, 0 }, { 0xd721a8, 0x1e038500, DRAW, 8, 0, -1, -1, 0 },
-    { 0xd75520, 0xb90002b9, KEEP, -1, -1, 25, 21, 0 }, { 0xd75534, 0x1e038500, TURN, 8, 0, -1, -1, 0 }, { 0xd75df0, 0x1e038500, DRAW, 8, 0, -1, 22, 0 },
-    { 0xd76efc, 0x1e038500, DRAW, 8, 0, -1, 31, 396 }, { 0xd77388, 0x1e038500, DRAW, 8, 0, -1, 31, 396 }, { 0xd77e08, 0x1e038500, DRAW, 8, 0, -1, 31, 396 },
-    { 0xd78b9c, 0xb9000374, KEEP, -1, -1, 20, 27, 0 }, { 0xd78d40, 0x1e038501, TURN, 8, 1, -1, -1, 0 }, { 0xd79c5c, 0x1e038500, DRAW, 8, 0, -1, 31, 116 },
-    { 0xd7a494, 0x1e038500, DRAW, 8, 0, -1, 31, 116 }, { 0xd7ab64, 0x1e038500, DRAW, 8, 0, -1, 31, 116 }, { 0xd80e20, 0x1e038502, DRAW, 8, 2, -1, 11, 0 },
-    { 0xd83f04, 0x1e038502, DRAW, 8, 2, -1, 19, 0 }, { 0xd85fb0, 0x1e038500, DRAW, 8, 0, -1, 29, -196 }, { 0xd864a4, 0x1e038500, DRAW, 8, 0, -1, 29, -196 },
-    { 0xd86758, 0x1e038502, DRAW, 8, 2, -1, 29, -196 }, { 0xd869a0, 0x1e038502, DRAW, 8, 2, -1, 29, -196 }, { 0xd86c6c, 0x1e038500, DRAW, 8, 0, 19, 29, -196 },
-    { 0xd936d0, 0x1e038500, DRAW, 8, 0, -1, 31, 156 }, { 0xe1c158, 0x2e23dc42, PAIR, -1, 2, -1, 0, 0 }, { 0xe1c2ec, 0x2e21dc00, PAIR, -1, 0, -1, 20, 0 },
-    { 0xe1f2f8, 0x1e038540, DRAW, 10, 0, 9, -1, 0 }, { 0xe1f340, 0x1e038503, DRAW, 8, 3, -1, -1, 0 }, { 0xe35670, 0x1e038500, DRAW, 8, 0, -1, 31, 12 },
-    { 0xf5b718, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xf5b748, 0x1e038501, DRAW, 8, 1, 19, -1, 0 }, { 0xf5b78c, 0x1e038520, DRAW, 9, 0, 8, -1, 0 },
-    { 0xf5b7b8, 0x1e038501, DRAW, 8, 1, 23, -1, 0 }, { 0xf5ba48, 0x1e038500, DRAW, 8, 0, -1, -1, 0 }, { 0xf926d8, 0x1e038500, DRAW, 8, 0, -1, 31, 164 },
-    { 0xfa2228, 0xb900028b, KEEP, -1, -1, 11, 20, 0 }, { 0xfa2238, 0x1e038560, TURN, 11, 0, -1, -1, 0 }, { 0xfa45e0, 0x1e038522, DRAW, 9, 2, -1, 1, 0 },
-    { 0xfe6490, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xfe64bc, 0x1e038501, DRAW, 8, 1, -1, 31, 88 }, { 0x39cfe4c, 0x1e038500, DRAW, 8, 0, -1, 11, 0 },
-    { 0x39d0684, 0x1e038500, DRAW, 8, 0, -1, 11, 0 }, { 0x3ae22b8, 0x1e038501, DRAW, 8, 1, -1, -1, 0 }, { 0x4cc683c, 0x1e038502, DRAW, 8, 2, -1, 0, 0 },
-    { 0xcd4ce4, 0xd10006b6, LANES, -1, -1, -1, 31, 208 }, { 0xde9800, 0xd343fd08, MIX_A, -1, -1, -1, 31, 180 },
-    { 0xde9b1c, 0xd1000516, MIX_B, -1, -1, -1, 31, 180 }, { 0xde9d34, 0xd1000516, MIX_C, -1, -1, -1, 31, 180 },
+    { 0xa84e10, 0x1e038500, DRAW, 8, 0, -1, 10, 0, 0 }, { 0xa8d8e8, 0x1e038501, DRAW, 8, 1, 9, -1, 0, 0 }, { 0xa9ca44, 0x1e038580, DRAW, 12, 0, 11, -1, 0, 0 },
+    { 0xab58b8, 0x1e038500, DRAW, 8, 0, -1, -1, 0, 0 }, { 0xad5124, 0x1e038520, DRAW, 9, 0, 8, 29, -252, 0 }, { 0xad51b8, 0x1e038500, DRAW, 8, 0, -1, 29, -252, 0 },
+    { 0xae34d8, 0x1e038561, DRAW, 11, 1, 9, -1, 0, 0 }, { 0xae3520, 0x1e038524, DRAW, 9, 4, -1, 31, 412, 0 }, { 0xae3720, 0x1e038540, DRAW, 10, 0, 8, -1, 0, 0 },
+    { 0xae3758, 0x1e038500, DRAW, 8, 0, -1, 31, 412, 0 }, { 0xaf0e1c, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xaf1098, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 },
+    { 0xaf16d0, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xaf1bb0, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xb10ee8, 0x1e038540, DRAW, 10, 0, 8, -1, 0, 0 },
+    { 0xb10f28, 0x1e038501, DRAW, 8, 1, -1, -1, 0, 0 }, { 0xb26120, 0x1e038502, DRAW, 8, 2, -1, 31, 372, 0 }, { 0xb27930, 0x1e038500, DRAW, 8, 0, -1, 31, 372, 0 },
+    { 0xb81854, 0x1e038500, DRAW, 8, 0, -1, 21, 376, 0 }, { 0xbc0fd4, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 }, { 0xbc13b8, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 },
+    { 0xca1b38, 0xb9006fe8, KEEP, -1, -1, 8, 31, 108, 0 }, { 0xca1b5c, 0x1e038501, TURN, 8, 1, -1, -1, 0, 0 }, { 0xd4f5a8, 0x1e621821, WIDE, -1, 1, -1, 31, 208, 0 },
+    { 0xd4fa04, 0x1e621821, WIDE, -1, 1, 20, -1, 0, 0 }, { 0xd7212c, 0x1e038500, DRAW, 8, 0, -1, -1, 0, 0 }, { 0xd721a8, 0x1e038500, DRAW, 8, 0, -1, -1, 0, 0 },
+    { 0xd75520, 0xb90002b9, KEEP, -1, -1, 25, 21, 0, 0 }, { 0xd75534, 0x1e038500, TURN, 8, 0, -1, -1, 0, 0 }, { 0xd75df0, 0x1e038500, DRAW, 8, 0, -1, 22, 0, 0 },
+    { 0xd76efc, 0x1e038500, DRAW, 8, 0, -1, 31, 396, 0 }, { 0xd77388, 0x1e038500, DRAW, 8, 0, -1, 31, 396, 0 }, { 0xd77e08, 0x1e038500, DRAW, 8, 0, -1, 31, 396, 0 },
+    { 0xd78b9c, 0xb9000374, KEEP, -1, -1, 20, 27, 0, 0 }, { 0xd78d40, 0x1e038501, TURN, 8, 1, -1, -1, 0, 0 }, { 0xd79c5c, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 },
+    { 0xd7a494, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 }, { 0xd7ab64, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 }, { 0xd80e20, 0x1e038502, DRAW, 8, 2, -1, 11, 0, 0 },
+    { 0xd83f04, 0x1e038502, DRAW, 8, 2, -1, 19, 0, 0 }, { 0xd85fb0, 0x1e038500, DRAW, 8, 0, -1, 29, -196, 0 }, { 0xd864a4, 0x1e038500, DRAW, 8, 0, -1, 29, -196, 0 },
+    { 0xd86758, 0x1e038502, DRAW, 8, 2, -1, 29, -196, 0 }, { 0xd869a0, 0x1e038502, DRAW, 8, 2, -1, 29, -196, 0 }, { 0xd86c6c, 0x1e038500, DRAW, 8, 0, 19, 29, -196, 0 },
+    { 0xd936d0, 0x1e038500, DRAW, 8, 0, -1, 31, 156, 0 }, { 0xe1c158, 0x2e23dc42, PAIR, -1, 2, -1, 0, 0, 0 }, { 0xe1c2ec, 0x2e21dc00, PAIR, -1, 0, -1, 20, 0, 0 },
+    { 0xe1f2f8, 0x1e038540, DRAW, 10, 0, 9, -1, 0, 0 }, { 0xe1f340, 0x1e038503, DRAW, 8, 3, -1, -1, 0, 0 }, { 0xe35670, 0x1e038500, DRAW, 8, 0, -1, 31, 12, 0 },
+    { 0xf5b718, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xf5b748, 0x1e038501, DRAW, 8, 1, 19, -1, 0, 0 }, { 0xf5b78c, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 },
+    { 0xf5b7b8, 0x1e038501, DRAW, 8, 1, 23, -1, 0, 0 }, { 0xf5ba48, 0x1e038500, DRAW, 8, 0, -1, -1, 0, 0 }, { 0xf926d8, 0x1e038500, DRAW, 8, 0, -1, 31, 164, 0 },
+    { 0xfa2228, 0xb900028b, KEEP, -1, -1, 11, 20, 0, 0 }, { 0xfa2238, 0x1e038560, TURN, 11, 0, -1, -1, 0, 0 }, { 0xfa45e0, 0x1e038522, DRAW, 9, 2, -1, 1, 0, 0 },
+    { 0xfe6490, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xfe64bc, 0x1e038501, DRAW, 8, 1, -1, 31, 88, 0 }, { 0x39cfe4c, 0x1e038500, DRAW, 8, 0, -1, 11, 0, 0 },
+    { 0x39d0684, 0x1e038500, DRAW, 8, 0, -1, 11, 0, 0 }, { 0x3ae22b8, 0x1e038501, DRAW, 8, 1, -1, -1, 0, 0 }, { 0x4cc683c, 0x1e038502, DRAW, 8, 2, -1, 0, 0, 0 },
+    { 0xcd4ce4, 0xd10006b6, LANES, -1, -1, -1, 31, 208, 0xcd4d34 }, { 0xde9800, 0xd343fd08, MIX_A, -1, -1, -1, 31, 180, 0xde9938 },
+    { 0xde9b1c, 0xd1000516, MIX_B, -1, -1, -1, 31, 180, 0xde9b6c }, { 0xde9d34, 0xd1000516, MIX_C, -1, -1, -1, 31, 180, 0xde9d84 },
+    { 0x782ac8, 0xd1006136, MIX, 21, -1, -1, 20, 2592, 0x782b48 }, { 0xa803f0, 0xd1002138, MIX, 23, -1, -1, 31, 76, 0xa803bc },
+    { 0xa91f14, 0xd10082f8, MIX, 22, -1, -1, 21, 0, 0xa91f9c }, { 0xa92dec, 0xd1001159, MIX_AT, 21, -1, -1, 31, 48, 0xa92e54 },
+    { 0xd4f198, 0xf9004be0, WAITING, -1, -1, -1, -1, 0, 0 }, { 0xa89ec8, 0x6f00e400, PLACES, -1, -1, -1, -1, 0, 0 },
+    { 0x39a3c1c, 0xf9000b14, ROAD, 20, -1, -1, 24, 16, 0 }, { 0x39a40f8, 0xf9000b54, ROAD, 20, -1, -1, 26, 16, 0 },
+    { 0x39a4138, 0xf9000b33, ROAD, 19, -1, -1, 25, 16, 0 }, { 0x39a42d0, 0xf9000b33, ROAD, 19, -1, -1, 25, 16, 0 },
+    { 0x39a4314, 0xf9000b13, ROAD, 19, -1, -1, 24, 16, 0 }, { 0x39a44a4, 0xf9000b13, ROAD, 19, -1, -1, 24, 16, 0 },
 };
 static const size_t COUNT = sizeof(SITES) / sizeof(*SITES);
 // where the code goes on: after a shuffle behind its loop
 static uint32_t After(const Site& s)
 {
-    return s.kind == LANES ? 0xcd4d34 : s.kind == MIX_A ? 0xde9938 : s.kind == MIX_B ? 0xde9b6c : s.kind == MIX_C ? 0xde9d84 : s.at + 4;
+    return s.on ? s.on : s.at + 4;
 }
 // A branch reaches 128 MB, our library may be farther: the ways lie in the two functions no longer used, behind the jump at their
 // start. At ROOM[0] first the way to our library (four words), then for each place four: the two registers a call needs are put
@@ -162,7 +175,15 @@ static void SortWants(Wants* a, Wants* b, uint64_t system)
             a[k] = w;
         }
 }
-static bool g_order;
+// The other lists: ids, or records that start with one. Out of order only by what was just added
+template <size_t WORDS> static void SortIds(uint64_t first, uint64_t end)
+{
+    struct One { int32_t w[WORDS]; };
+    One *a = (One*)(uintptr_t)first, *b = (One*)(uintptr_t)end;
+    auto less = [](const One& x, const One& y) { return x.w[0] < y.w[0]; };
+    if (!std::is_sorted(a, b, less)) std::stable_sort(a, b, less);
+}
+static bool g_order, g_roads;
 
 extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs* r)
 {
@@ -205,6 +226,26 @@ extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs
         if (g_order) SortWants((Wants*)(uintptr_t)first, (Wants*)(uintptr_t)end, r->x[26]);
         Shuffle((uint8_t*)(uintptr_t)first, (uint8_t*)(uintptr_t)end, 8, *kept);
         r->x[22] = 0; r->x[23] = r->x[24] = r->x[20];         // as the loop leaves them
+        return;
+    }
+    case MIX: case MIX_AT: {
+        uint32_t size = s.is >> 10 & 0xfff;
+        uint64_t end = r->x[s.is >> 5 & 31];
+        Shuffle((uint8_t*)(uintptr_t)r->x[s.raw], (uint8_t*)(uintptr_t)end, size, s.kind == MIX ? *kept : **(uint32_t**)kept);
+        r->x[s.is & 31] = end - size;
+        return;
+    }
+    case WAITING:
+        At<uint64_t>(sp, 144) = r->x[0];
+        if (g_order) SortIds<1>(At<uint64_t>(r->x[0]), At<uint64_t>(r->x[0], 8));
+        return;
+    case PLACES:
+        if (g_order) SortIds<1>(At<uint64_t>(sp, 88), At<uint64_t>(sp, 96));
+        memset(r->q[0], 0, 16);
+        return;
+    case ROAD: {
+        uint64_t end = At<uint64_t>(r->x[s.base], 16) = r->x[s.raw];
+        if (g_roads) SortIds<5>(At<uint64_t>(r->x[s.base], 8), end);
         return;
     }
     case MIX_A: Shuffle((uint8_t*)(uintptr_t)r->x[20], (uint8_t*)(uintptr_t)r->x[23], 56, *kept); r->x[21] = 0; r->x[24] = r->x[26] = r->x[9]; return;
@@ -271,12 +312,14 @@ void FixDraws(const GameImage& g, void (*say)(const char*))
     char m[200];
     const char *e = getenv("MPFEVER_NODRAWS"), *o = getenv("MPFEVER_NOORDER");
     if (e && *e) { say("engine: random numbers: off (MPFEVER_NODRAWS)"); return; }
+    const char* roads = getenv("MPFEVER_NOROADORDER");
     g_order = !(o && *o);
+    g_roads = g_order && !(roads && *roads);
     g_code = g.base;
     const char* why = Known(g);
     if (!why) why = Change(g);
     if (why) snprintf(m, sizeof(m), "engine: random numbers: NOT fixed: %s", why);
-    else snprintf(m, sizeof(m), "engine: random numbers: as on Windows (%zu places, 3 functions)%s", COUNT, g_order ? "; vehicles in order" : "");
+    else snprintf(m, sizeof(m), "engine: random numbers: as on Windows (%zu places, 3 functions)%s", COUNT, g_order ? "; vehicles, places, roads in order" : "");
     say(m);
 }
 #endif

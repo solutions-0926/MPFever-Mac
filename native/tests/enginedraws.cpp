@@ -134,6 +134,8 @@ static Run Fresh(const Site& s)
     for (int i = 0; i < 128; i++) SP[-1 - i] = (uint8_t)i;
     return r;
 }
+static int g_base = -1; static uint64_t g_baseIs;
+template <int N> struct Many { uint64_t v[N]; bool operator==(const Many& o) const { return !memcmp(v, o.v, sizeof(v)); } };
 struct Big { uint64_t v[7]; bool operator==(const Big& o) const { return !memcmp(v, o.v, 56); } };
 template <class T> static void Lists(const Site& s, int first, int end, uint32_t& kept)
 {
@@ -145,11 +147,13 @@ template <class T> static void Lists(const Site& s, int first, int end, uint32_t
         kept = g;
         WinShuffle(w, g);
         Run r = Fresh(s);
+        if (g_base >= 0) r.x[g_base] = g_baseIs;
         r.x[first] = (uint64_t)(uintptr_t)v.data();
-        if (end >= 0) { r.x[end] = r.x[first] + n * sizeof(T); r.x[9] = r.x[end] - sizeof(T); } else r.x[19] = r.x[first] + (n - 1) * sizeof(T);
+        if (end >= 0) { r.x[end] = r.x[first] + n * sizeof(T); if (s.kind == MIX_A) r.x[9] = r.x[end] - sizeof(T); } else r.x[19] = r.x[first] + (n - 1) * sizeof(T);
         Run o = r;
         mpf_test_now = &r; mpf_test_run(&r);
-        if (s.kind == MIX_A) { o.x[21] = 0; o.x[24] = o.x[26] = o.x[9]; } else { o.x[22] = 0; o.x[24] = o.x[s.kind == MIX_B ? 21 : 26] = o.x[19]; }
+        if (s.kind == MIX || s.kind == MIX_AT) o.x[s.is & 31] = r.x[end] - sizeof(T);
+        else if (s.kind == MIX_A) { o.x[21] = 0; o.x[24] = o.x[26] = o.x[9]; } else { o.x[22] = 0; o.x[24] = o.x[s.kind == MIX_B ? 21 : 26] = o.x[19]; }
         Same(r, o, s, "a shuffle");
         if (!(v == w) || kept != g) { printf("  another order at %#x\n", s.at); g_bad++; }
     }
@@ -162,6 +166,42 @@ static void Place(const Site& s)
     if (s.kind == MIX_A) return Lists<Big>(s, 20, 23, kept);
     if (s.kind == MIX_B) return Lists<uint32_t>(s, 26, -1, kept);
     if (s.kind == MIX_C) return Lists<uint32_t>(s, 27, -1, kept);
+    if (s.kind == MIX || s.kind == MIX_AT) {
+        int end = (int)(s.is >> 5 & 31);
+        static uint32_t seed;
+        uint32_t* at = &kept;
+        if (s.kind == MIX_AT) { At<uint32_t*>((uint64_t)(uintptr_t)SP, (uint64_t)s.off) = &seed; at = &seed; }
+        g_base = s.base < 31 ? s.base : -1; g_baseIs = (uint64_t)(uintptr_t)base;
+        switch (s.is >> 10 & 0xfff) {
+        case 4: Lists<uint32_t>(s, s.raw, end, *at); break;
+        case 8: Lists<uint64_t>(s, s.raw, end, *at); break;
+        case 24: Lists<Many<3>>(s, s.raw, end, *at); break;
+        case 32: Lists<Many<4>>(s, s.raw, end, *at); break;
+        default: printf("  size at %#x\n", s.at); g_bad++;
+        }
+        g_base = -1;
+        return;
+    }
+    if (s.kind == WAITING || s.kind == PLACES || s.kind == ROAD) {
+        size_t words = s.kind == ROAD ? 5 : 1;
+        for (size_t n : { 0, 1, 2, 77, 900 }) {
+            std::vector<int32_t> v(n * words), w;
+            for (size_t k = 0; k < n; k++) for (size_t i = 0; i < words; i++) v[k * words + i] = i ? (int32_t)(k * 10 + i) : (int32_t)(k * 7919 % 1009);
+            w = v;
+            for (size_t i = 1; i < n; i++) for (size_t k = i; k && w[(k - 1) * words] > w[k * words]; k--) std::swap_ranges(&w[k * words], &w[k * words] + words, &w[(k - 1) * words]);
+            uint64_t first = (uint64_t)(uintptr_t)v.data(), end = first + v.size() * 4, list[3] = { first, end, 0 };
+            Run r = Fresh(s), o;
+            if (s.kind == WAITING) r.x[0] = (uint64_t)(uintptr_t)list;
+            if (s.kind == PLACES) { At<uint64_t>(r.sp, 88) = first; At<uint64_t>(r.sp, 96) = end; }
+            if (s.kind == ROAD) { r.x[s.base] = (uint64_t)(uintptr_t)list - 8; r.x[s.raw] = end; list[1] = 7; }
+            o = r;
+            if (s.kind == PLACES) memset(o.q[0], 0, 16);
+            mpf_test_now = &r; mpf_test_run(&r);
+            Same(r, o, s, "a list");
+            if (v != w || list[1] != end || (s.kind == WAITING && At<uint64_t>(r.sp, 144) != r.x[0])) { printf("  another order at %#x\n", s.at); g_bad++; }
+        }
+        return;
+    }
     if (s.kind == LANES) {
         for (size_t n : { 2, 5, 300 }) {
             std::vector<uint32_t> records(n * 5);
@@ -232,7 +272,7 @@ int main()
     Check(true, "one other word: nothing changed");
     lay(); run();
     int patches = g_patches;
-    Check(strstr(g_said, "as on Windows") && patches == (int)COUNT + 3, "every place changed");
+    Check(strstr(g_said, "roads in order") && patches == (int)COUNT + 3, "every place changed");
     for (int k = 0; k < patches; k++) { lay(); g_refuse = k; run(); g_refuse = -1; if (!same() || !strstr(g_said, "the system refused")) Check(false, "refused by the system"); }
     Check(true, "refused by the system: everything as it was");
     setenv("MPFEVER_NODRAWS", "1", 1); lay(); run(); unsetenv("MPFEVER_NODRAWS");
