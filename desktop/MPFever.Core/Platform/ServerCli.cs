@@ -309,7 +309,7 @@ namespace MPFever
             Row("Used", rt.GameDir);
             Row("Started with", rt.Kind == "" ? "-" : rt.Kind + ": " + string.Join(" ", new[] { rt.Program }.Concat(rt.Before)));
             if (rt.Prefix != null) Row("Wine prefix", rt.Prefix.Dir + (rt.Prefix.Exists ? "" : " (not made yet)"));
-            Row("Plays with", rt.WindowsGame ? "players on Windows, Proton and Wine" : "players with " + rt.Sim + " only");
+            Row("Plays with", rt.WindowsGame ? (Shell.IsMac ? "players on Windows" : "players on Windows, Proton and Wine") : "players with " + rt.Sim + " only");
             if (rt.Problem != null) { Row("Problem", rt.Problem); return 4; }
             return 0;
         }

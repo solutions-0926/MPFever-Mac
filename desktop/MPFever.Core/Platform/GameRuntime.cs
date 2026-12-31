@@ -123,11 +123,12 @@ namespace MPFever
                     var cx = Path.Combine(app, "Contents", "SharedSupport", "CrossOver", "bin", "wine");
                     if (File.Exists(cx)) { CrossOver(cx, Path.GetFileName(around)); return; }
                 }
-                Problem = L.T("CrossOver est introuvable dans Applications.", "CrossOver was not found in Applications.");
+                Problem = MacOnly();
                 return;
             }
             var sys = (Shell.IsMac ? Bottles.WineFor(pfx ?? around, Shell.Home) : null) ?? Shell.Which("wine64") ?? Shell.Which("wine");
             if (sys != null) { Wine(sys, pfx ?? around ?? Path.Combine(Shell.Home, ".wine")); return; }
+            if (Shell.IsMac) { Problem = MacOnly(); return; }
             Problem = L.T("La version Windows du jeu a besoin de Wine ou de Proton : aucun n'a été trouvé. Indiquez-le dans mpfever_settings.txt (winebin=, wineprefix=).",
                           "The Windows version of the game needs Wine or Proton: none was found. Name it in mpfever_settings.txt (winebin=, wineprefix=).");
         }
@@ -147,6 +148,8 @@ namespace MPFever
             Env["WINEPREFIX"] = prefix;
             if (Shell.IsMac) Bottles.Variables(Env, prefix);
         }
+
+        static string MacOnly() => L.T("C'est la version Windows du jeu. MPFever pour Mac a besoin de la version native pour Mac : installez-la depuis Steam.", "This is the Windows version of the game. MPFever for Mac needs the native Mac version: install it from Steam.");
 
         void CrossOver(string bin, string bottle)
         {

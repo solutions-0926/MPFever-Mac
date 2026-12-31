@@ -20,9 +20,13 @@ namespace MPFever
         public static string Of(Dictionary<object, object> t) => t != null && t.TryGetValue("sim", out var v) && v is string s && s != "" ? s : Windows;
         public static string Denied => "{[\"reason\"]=\"sim\",[\"sim\"]=" + LuaLit.Quote(Own) + "}";
         /// <summary>A simulation's name for the player.</summary>
-        public static string Name(string sim) => sim == Windows ? L.T("la version Windows du jeu (sous Windows, Proton ou Wine)", "the Windows version of the game (on Windows, Proton or Wine)")
+        public static string Name(string sim) => sim == Windows ? L.T("la version Windows du jeu", "the Windows version of the game")
             : L.F("la version native du jeu pour {0}", "the native version of the game for {0}", sim);
-        public static string Text(string host) => L.F("L'hôte joue avec {0} et vous avec {1} : ces deux versions ne calculent pas le même monde et ne peuvent pas jouer ensemble. Sous Linux, choisissez Proton pour le jeu dans Steam (Propriétés > Compatibilité).",
-            "The host plays with {0} and you with {1}: these two do not compute the same world and cannot play together. On Linux, choose Proton for the game in Steam (Properties > Compatibility).", Name(host), Name(Own));
+        public static string Text(string host) => L.F("L'hôte joue avec {0} et vous avec {1} : ces deux versions ne calculent pas le même monde et ne peuvent pas jouer ensemble.",
+            "The host plays with {0} and you with {1}: these two do not compute the same world and cannot play together.", Name(host), Name(Own))
+#if MPF_CROSS
+            + (Shell.IsMac ? "" : " " + L.T("Pour jouer avec Windows, choisissez Proton dans Steam (Propriétés > Compatibilité).", "To play with Windows, choose Proton in Steam (Properties > Compatibility)."))
+#endif
+            ;
     }
 }

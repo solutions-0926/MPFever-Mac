@@ -474,10 +474,10 @@ def notes(v, found, infos, missing):
               "- the finished package, unpacked again: `MPFever --version`, `--check` and the launcher's own tests (`--selftest`) run on that system;",
               "- the native library loads into a stand-in program (not the game).", "",
               "**Not** tested:", "",
-              "- the start of Transport Fever 3 through Proton or Wine, or of its native Linux and macOS versions;",
+              "- the start of Transport Fever 3 on Linux and macOS;",
               "- a real multiplayer session, with or without players on Windows;",
               "- savegames, resynchronisation and mods in the real game on these systems.", "",
-              "To play with players on Windows, the **Windows** version of the game is needed (Proton or Wine); the native Mac version cannot do it yet."]
+              "The native Mac version cannot play with players on Windows yet; MPFever refuses it."]
     for n in (MAC_ARM, MAC_X64):
         if n in infos and "notarised" not in infos[n]["signed"]:
             l += ["", "The macOS applications are signed ad hoc, without Apple's notarisation: at the first start, allow them in System Settings > Privacy & Security (\"Open Anyway\")."]

@@ -137,7 +137,9 @@ stage() {
     fi
     if [ -n "$2" ]; then cp "$2" "$ROOT/native/unix/mpfever_sigs_unix.txt" "$d/native/"; fi
     for f in README INSTALL ROADMAP CHANGELOG PRIVACY; do cp "$ROOT/docs/$f.txt" "$d/"; done
-    cp "$ROOT/docs/CROSS_PLATFORM.md" "$d/"
+    if [ "$3" = README-MACOS.txt ]; then      # (what INSTALL.txt says of the Windows program under Proton is nothing for a Mac)
+        awk '/^- Linux and Mac:/ { skip = 1; next } skip && /^  / { next } { skip = 0; print }' "$ROOT/docs/INSTALL.txt" > "$d/INSTALL.txt"
+    else cp "$ROOT/docs/CROSS_PLATFORM.md" "$d/"; fi
     if [ "$3" = README-LINUX.txt ]; then mkdir -p "$d/server"; cp "$ROOT/docs/LINUX-SERVER.md" "$ROOT"/server/linux/* "$d/server/"; fi
     cp "$ROOT/LICENSE" "$d/LICENSE.txt"
     cp "$ROOT/NOTICE.txt" "$d/"

@@ -445,7 +445,7 @@ namespace MPFever.Tests
             var bottle = Path.Combine(home, "Library", "Application Support", "CrossOver", "Bottles", "Steam 2");
             var win = GameOf(Library(Path.Combine(bottle, "drive_c", "Program Files (x86)", "Steam")));
             rt = GameRuntime.For(win);
-            Check(rt.Kind == "" && rt.Problem.Contains("CrossOver") || File.Exists("/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"), "a CrossOver bottle without CrossOver: told");
+            Check(rt.Kind == "" && rt.Problem.Contains("native Mac version") || File.Exists("/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"), "a CrossOver bottle without CrossOver: the native Mac version is named");
             var cx = Program_(Path.Combine(home, "Applications", "CrossOver.app", "Contents", "SharedSupport", "CrossOver", "bin", "wine"), "#!/bin/sh\n");
             rt = GameRuntime.For(win);
             Check(rt.Kind == "crossover" && rt.Program == cx && rt.Before.SequenceEqual(new[] { "--bottle", "Steam 2" }) && rt.Prefix.Dir == bottle && rt.WindowsGame, "the game in a CrossOver bottle, started in it");
