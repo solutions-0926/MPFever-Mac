@@ -1,10 +1,16 @@
-// macOS: the program's Mach-O image as dyld has it. Nothing is written to the game's memory: its code pages are signed.
+// macOS: the program's Mach-O image as dyld has it, and the one place of the engine known in a Mac build (PlatformPlaces).
 #include "platform.h"
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
 #include <mach-o/loader.h>
+#include <libkern/OSCacheControl.h>
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 bool PlatformGameImage(GameImage* g)
 {
@@ -40,6 +46,43 @@ const char* PlatformName()
     return "macos-x64";
 #endif
 }
+
+#if defined(__arm64__) || defined(__aarch64__)
+// Lua's string hash seed (lua_newstate): the time and memory addresses, so every game goes through its tables in another order; the
+// Windows module makes it constant too (PatchLuaSeed). Game build 26129055 for Apple Silicon. The place was found in that file and
+// patched in the running game on macOS 26.3.1 by the probes of this repository's branch mac-wine-support (mac/native/PORTING.md):
+// "bl luaS_hash" becomes "movz w0,#0x4650". The three instructions are compared first, the call's distance with them: another build
+// does not have them there, and is left alone.
+static const size_t SEED_AT = 0x3f833fc;
+static const uint32_t SEED_WORDS[3] = { 0x52800401u /* mov w1,#0x20 */, 0x94000112u /* bl luaS_hash */, 0xb9012260u /* str w0,[x19,#0x120] */ };
+static const uint32_t SEED_CONST = 0x5288ca00u;
+
+// 1: done, 0: not this build, -1: macOS refused the change (then nothing is changed)
+static int LuaSeed(const uint8_t* base, const uint8_t* text, size_t size)
+{
+    const uint8_t* p = base + SEED_AT;
+    if (p - 4 < text || p + 8 > text + size) return 0;
+    if (memcmp(p - 4, SEED_WORDS, sizeof(SEED_WORDS))) return 0;
+    mach_vm_size_t page = (mach_vm_size_t)getpagesize();
+    mach_vm_address_t at = (mach_vm_address_t)p & ~(page - 1);
+    if (mach_vm_protect(mach_task_self(), at, page, 0, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) != KERN_SUCCESS) return -1;
+    *(volatile uint32_t*)p = SEED_CONST;
+    sys_icache_invalidate((void*)p, 4);
+    return mach_vm_protect(mach_task_self(), at, page, 0, VM_PROT_READ | VM_PROT_EXECUTE) == KERN_SUCCESS ? 1 : -1;
+}
+// for the tests: the same on memory of theirs
+extern "C" __attribute__((visibility("default"))) int mpfever_test_luaseed(const uint8_t* image, size_t size) { return LuaSeed(image, image, size); }
+
+void PlatformPlaces(const GameImage& g, void (*say)(const char*))
+{
+    const char* off = getenv("MPFEVER_LUASEED");
+    if (off && !strcmp(off, "0")) { say("Lua string hash seed: the game's own (MPFEVER_LUASEED=0)"); return; }
+    int r = LuaSeed(g.base, g.text, g.textSize);
+    say(r > 0 ? "Lua string hash seed: fixed (game build 26129055)" : r ? "Lua string hash seed: NOT fixed (macOS did not allow the change)" : "Lua string hash seed: NOT fixed (not the known game build)");
+}
+#else
+void PlatformPlaces(const GameImage&, void (*)(const char*)) {}      // no Intel build of the game exists
+#endif
 
 bool PlatformOwnFolder(char* dir, size_t n)
 {

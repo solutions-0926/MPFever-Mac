@@ -8,11 +8,18 @@
 # certificate (signing policy test-signing, the default below), and only then does SignPath import the Foundation's certificate
 # (release-signing). Archives signed with the test certificate are for checking the setup only: they are named
 # TEST-SIGNED-MPFever-..., never MPFever-<version>.zip, so that no updater can take them, and must never be published.
+# The Linux and macOS packages (packages.yml, docs/BUILDING.md) are made from this run's Windows archive: the signed one when it is
+# signed for release, so that every package holds the same winhttp.dll. With "draft" ticked, ONE job at the very end puts every archive of the
+# run, SHA256SUMS and the notes into ONE draft release: nobody sees a draft, and no updater takes it, until a person publishes it.
 name: Release build
 
 on:
   workflow_dispatch:
     inputs:
+      draft:
+        description: "Also make a DRAFT release (never published by itself) with every archive, SHA256SUMS and the notes"
+        type: boolean
+        default: false
       docker:
         description: "Also publish the relay's Docker image (x64 and arm64) to ghcr.io/<owner>/mpfever-relay, tagged with the version and latest"
         type: boolean
@@ -43,6 +50,10 @@ jobs:
     permissions:
       contents: read
       actions: read
+    # (for the packages of the other systems: the artifact with the Windows archives they take winhttp.dll from, and that a release gets)
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      archives: ${{ steps.archives.outputs.name }}
     env:
       SIGNPATH_ON: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
@@ -79,8 +90,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # (SignPath gets the archives' two folders, not the zips: build.bat's zips name their entries with backslashes, which
-      # MPFever's updater reads but other tools may not; the signed folders are zipped again below as build.bat does)
+      # (SignPath gets the archives' two folders, not the zips; the signed folders are zipped again below as build.bat
+      # does)
       - name: Folders to sign
         if: env.SIGNPATH_ON == 'true'
         id: tosign
@@ -128,8 +139,8 @@ jobs:
               if (-not $sig.SignerCertificate) { throw "$($p[0])\$f has no signature" }
               Write-Host "$($p[0])\$f signed by $($sig.SignerCertificate.Subject) ($($sig.Status))"
             }
-            # (Windows PowerShell's zip, as build.bat makes it)
-            powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path '$($p[0])'), (Join-Path (Resolve-Path 'signed') '$($p[1])'), 'Optimal', `$true)"
+            # (as build.bat makes it: Windows PowerShell's own zip has backslashes in its local headers, issue #93)
+            python tools\makezip.py $p[0] (Join-Path 'signed' $p[1])
             if ($LASTEXITCODE -ne 0) { throw "zip of $($p[0]) failed" }
           }
 
@@ -141,6 +152,15 @@ jobs:
           path: signed/*.zip
           if-no-files-found: error
           retention-days: 30
+
+      # (signed with the test certificate: never in another package, the unsigned ones are taken)
+      - name: Archives for the packages
+        id: archives
+        shell: pwsh
+        run: |
+          $signed = $env:SIGNPATH_ON -eq 'true' -and "${{ inputs.signing_policy }}" -eq 'release-signing'
+          $what = if ($signed) { 'signed' } else { 'unsigned' }
+          "name=MPFever-${{ steps.version.outputs.version }}-$what" >> $env:GITHUB_OUTPUT
 
       # (the hashes for the release notes, on the run's page)
       - name: Hashes
@@ -159,6 +179,64 @@ jobs:
           }
           $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
           $lines -join "`n"
+
+  packages:
+    needs: release
+    uses: ./.github/workflows/packages.yml
+    with:
+      windows_artifact: ${{ needs.release.outputs.archives }}
+      sign: true
+    secrets:
+      MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+      MACOS_NOTARY_KEY_P8: ${{ secrets.MACOS_NOTARY_KEY_P8 }}
+      MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+      MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+
+  # (optional, off unless "draft" is ticked: the only job that writes to the repository's releases, after every other one)
+  draft:
+    if: ${{ inputs.draft }}
+    needs: [release, packages, linux-relay, windows-relay]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Windows archives
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.release.outputs.archives }}
+          path: in/windows
+
+      - name: Linux and macOS packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: in
+
+      - name: Relays
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Relay-MPFever-*
+          path: in
+
+      - name: Check them together, checksums, notes
+        run: python3 scripts/package-release.py collect --in in --out all
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          if gh release view "$VERSION" > /dev/null 2>&1; then echo "::error::a release $VERSION is there already: delete the draft first"; exit 1; fi
+          notes=$(mktemp)
+          mv all/RELEASE_NOTES.md "$notes"
+          gh release create "$VERSION" all/* --draft --target "$GITHUB_SHA" --title "MPFever $VERSION" --notes-file "$notes"
+          diff <(cd all && printf '%s\n' * | sort) <(gh release view "$VERSION" --json assets --jq '.assets[].name' | sort)
+          echo "Draft release $VERSION made: read it, test its files, then publish it by hand." | tee -a "$GITHUB_STEP_SUMMARY"
 
   # (the relay: Relay-MPFever-<version>-linux-x64.tar.gz and Relay-MPFever-<version>-win-x64.zip, never a name that starts with "MPFever"
   # and ends with ".zip": MPFever's updater up to 0.9.0 takes the first such asset GitHub lists for the players' archive (0.9.0's
