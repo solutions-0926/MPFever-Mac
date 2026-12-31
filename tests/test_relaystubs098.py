@@ -21,12 +21,13 @@ def stub_members(cls):
     if not m: return None
     return set(re.findall(r'\b(?:public|internal)\s+(?:static\s+)?(?:readonly\s+)?(?:const\s+)?[\w<>\[\],\s]+?\s(\w+)\s*(?:\(|=|\{|;)', m.group(1)))
 
-for cls in ("Mods", "Options"):
+for cls in ("Mods", "Options", "Shell", "Sim"):
     have = stub_members(cls)
     if have is None: continue
     used = set()
     for f in shared:
         src = open(os.path.join(ROOT, "launcher", f), encoding="utf-8").read()
+        src = re.sub(r"#if MPF_CROSS\b.*?(#else|#endif)", "", src, flags=re.S)      # (the Linux and macOS launcher's own lines)
         used |= set(re.findall(r'\b' + cls + r'\.(\w+)', src))
     missing = sorted(u for u in used if u not in have)
     check(not missing, cls + ": every member the shared files use is stubbed" + (" (missing: " + ", ".join(missing) + ")" if missing else ""))
