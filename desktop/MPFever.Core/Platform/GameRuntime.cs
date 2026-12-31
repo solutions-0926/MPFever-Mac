@@ -221,7 +221,7 @@ namespace MPFever
             else
             {
                 env.Remove("MPFEVER_SIGS");
-                NativeLibrary.Preload(env);
+                NativeLibrary.Preload(env, sessionDir);
                 NativeLibrary.Watch(sessionDir);
             }
             Log.W("Starting (" + Kind + "): " + psi.FileName + " " + string.Join(" ", psi.ArgumentList));
@@ -310,12 +310,13 @@ namespace MPFever
     {
         public static string File_ => Path.Combine(Shell.ProgramDir, "native", Shell.IsMac ? "libmpfever.dylib" : "libmpfever.so");
         public static string Status = "";
-        public static void Preload(StringDictionary env)
+        public static void Preload(StringDictionary env, string sessionDir)
         {
             if (!File.Exists(File_)) { Status = "missing"; Log.Warn("Native library missing: " + File_); return; }
             var name = Shell.IsMac ? "DYLD_INSERT_LIBRARIES" : "LD_PRELOAD";
             var had = env[name];
-            env[name] = string.IsNullOrEmpty(had) ? File_ : had + ":" + File_;
+            var lib = Loadable(File_, sessionDir);
+            env[name] = string.IsNullOrEmpty(had) ? lib : had + ":" + lib;
             Status = "asked";
         }
 
@@ -328,6 +329,19 @@ namespace MPFever
             if (Status == "loaded") Log.W("Native library: in the game");
             else Log.Warn(L.T("Le système n'a pas chargé la bibliothèque native de MPFever dans le jeu : le jeu tourne sans elle.", "The system did not load MPFever's native library into the game: the game runs without it."));
         }); }
+        /// <summary>The library's path as the loader takes it: both lists end a name at ":", LD_PRELOAD at a space too. Such a path:
+        /// a copy in the session's folder.</summary>
+        internal static string Loadable(string file, string sessionDir)
+        {
+            bool Bad(string p) => p.Contains(':') || !Shell.IsMac && p.Any(char.IsWhiteSpace);
+            if (!Bad(file)) return file;
+            var copy = Path.Combine(sessionDir, Path.GetFileName(file));
+            if (Bad(copy)) { Log.Warn("Native library: the system cannot load it from " + file); return file; }
+            File.Copy(file, copy, true);
+            var sigs = Path.Combine(Path.GetDirectoryName(file), "mpfever_sigs_unix.txt");
+            if (File.Exists(sigs)) File.Copy(sigs, Path.Combine(sessionDir, "mpfever_sigs_unix.txt"), true);
+            return copy;
+        }
         internal static bool Loaded(string sessionDir)
         {
             try
