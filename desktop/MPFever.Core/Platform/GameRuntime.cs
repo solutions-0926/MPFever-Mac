@@ -375,7 +375,7 @@ namespace MPFever
         public static List<int> All()
         {
             var res = new List<int>();
-            if (Shell.IsMac)
+            if (Shell.IsMac || !Directory.Exists("/proc"))
             {
                 foreach (var l in (Shell.Output("/bin/ps", "-axo", "pid=,comm=") ?? "").Split('\n'))
                 {
@@ -395,7 +395,7 @@ namespace MPFever
         public static List<int> OfSession(string sessionDir)
         {
             var res = new List<int>();
-            if (Shell.IsMac) return res;
+            if (Shell.IsMac || !Directory.Exists("/proc")) return res;
             var id = Path.GetFileName((sessionDir ?? "").TrimEnd('/'));
             if (id == "") return res;
             foreach (var d in Directory.GetDirectories("/proc"))

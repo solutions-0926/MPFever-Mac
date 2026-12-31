@@ -14,7 +14,11 @@ namespace MPFever.Tests
         static int dirs;
 
         static void Check(bool ok, string what) => Shared.Check(ok, what);
-        static void Is(string got, string want, string what) => Shared.Check(got == want, what + (got == want ? "" : "\n        got  " + (got ?? "null") + "\n        want " + (want ?? "null")));
+        // (a Mac's disk usually takes "a" for "A", as Windows does: there a path is right whatever its case)
+        static readonly bool RealMac = OperatingSystem.IsMacOS();
+        static readonly StringComparer Names = RealMac ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        static bool Same(string got, string want) => got == want || got != null && want != null && want.StartsWith("/", StringComparison.Ordinal) && Names.Equals(got, want);
+        static void Is(string got, string want, string what) => Shared.Check(Same(got, want), what + (Same(got, want) ? "" : "\n        got  " + (got ?? "null") + "\n        want " + (want ?? "null")));
 
         static readonly string[] Vars =
         {
@@ -31,7 +35,7 @@ namespace MPFever.Tests
             Directory.CreateDirectory(home);
             foreach (var v in Vars) if (v != "PATH") Environment.SetEnvironmentVariable(v, null);
             Environment.SetEnvironmentVariable("HOME", home);
-            Shell.MacForTest = null;
+            Shell.MacForTest = false;     // (Linux's rules, on a Mac too; the case for macOS sets its own)
             SteamCommand.Take(new[] { "--steam" });
             GameInstall.ChosenDir = null;
             lock (GameInstall.GameSaveDirs) GameInstall.GameSaveDirs.Clear();
@@ -469,8 +473,8 @@ namespace MPFever.Tests
             // the folders the game names, the mods of mod.io moved to another drive
             GameRuntime.Reset();
             var saves = Dir(px.DriveC, "users", "steamuser", "Saved Games", "tf3");
-            Check(GameInstall.AddGameSaveDirs(new[] { @"C:\Users\steamuser\saved games\TF3", "Q:\\none", "" }) && GameInstall.GameSaveDirs.SequenceEqual(new[] { saves }), "save_dirs.txt of the game: this system's folder");
-            Check(GameInstall.SaveDirs().Contains(saves), "  among the folders of savegames");
+            Check(GameInstall.AddGameSaveDirs(new[] { @"C:\Users\steamuser\saved games\TF3", "Q:\\none", "" }) && GameInstall.GameSaveDirs.SequenceEqual(new[] { saves }, Names), "save_dirs.txt of the game: this system's folder");
+            Check(GameInstall.SaveDirs().Contains(saves, Names), "  among the folders of savegames");
             Put(Path.Combine(store, "123", "mod.json"), "{ \"modId\": \"moved_mod_1\" }");
             Put(Path.Combine(px.LocalAppData, "mod.io", "globalsettings.json"), "{\"RootLocalStoragePath\":\"E:\\\\\"}");
             Put(Path.Combine(px.Public, "mod.io", "10640", "mods", "9", "mod.json"), "{ \"modId\": \"public_mod_1\" }");
@@ -499,7 +503,7 @@ namespace MPFever.Tests
             Check(File.ReadAllBytes(Path.Combine(game, "winhttp.dll")).SequenceEqual(Dll("2")), "  by this one");
             File.Delete(Path.Combine(game, "winhttp.dll")); Put(Path.Combine(game, "WinHTTP.dll"), "MZ another mod");
             Is(GameInstall.InstallNative(game, ours), "other", "another mod's WinHTTP.dll, whatever its case, is left alone");
-            Check(!File.Exists(Path.Combine(game, "winhttp.dll")) && File.ReadAllText(Path.Combine(game, "WinHTTP.dll")) == "MZ another mod", "  and no second one beside it");
+            Check(!Directory.GetFiles(game).Any(f => Path.GetFileName(f) == "winhttp.dll") && File.ReadAllText(Path.Combine(game, "WinHTTP.dll")) == "MZ another mod", "  and no second one beside it");
             File.Delete(Path.Combine(game, "WinHTTP.dll"));
             Is(GameInstall.InstallNative(game, home), "missing", "none beside MPFever: told");
             if (GameInstall.FindModSource() == null) Put(Path.Combine(Shell.ProgramDir, "mod", "mpfever_1", "mod.json"), "{}");
