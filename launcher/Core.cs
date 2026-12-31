@@ -1065,6 +1065,9 @@ namespace MPFever
 
         void Poll()
         {
+#if MPF_CROSS
+            MacActivity.LinkThread();
+#endif
             // two producers inside the game: the game-script bridge (out.log) and the UI hook (ui.log)
             var sources = new[] { new Tail(outPath) }; // the game script forwards the UI hook's actions itself, in order with its clock
             while (!stop)
