@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+
+namespace MPFever
+{
+    /// <summary>--selftest, the part that only Linux and macOS have: this program's own update.</summary>
+    static class CrossSelfTest
+    {
+        public static bool Run()
+        {
+            bool ok = true;
+            void C(bool c, string what) { Log.W((c ? "ok    " : "FAIL  ") + "package update: " + what); ok &= c; }
+            C(UpdateUnix.PackageOf(false, Architecture.X64) == "MPFever-Linux-x64.tar.gz" && UpdateUnix.PackageOf(true, Architecture.Arm64) == "MPFever-macOS-arm64.zip"
+                && UpdateUnix.PackageOf(true, Architecture.X64) == "MPFever-macOS-x64.zip", "the packages' names");
+            string A(string n) => "{\"name\":\"" + n + "\",\"browser_download_url\":\"https://x/" + n + "\",\"size\":5}";
+            string R(string tag, params string[] names) => "{\"tag_name\":\"" + tag + "\",\"draft\":false,\"prerelease\":false,\"assets\":[" + string.Join(",", names.Select(A)) + "]}";
+            var all = new[] { "MPFever-1.2.0-relay-win-x64.zip", "MPFever-1.2.0-server.zip", "MPFever-1.2.0.zip", "MPFever-Linux-x64.tar.gz", "MPFever-macOS-arm64.zip", "MPFever-macOS-x64.zip", "MPFever-Windows-x64.zip" };
+            var json = "[" + R("1.3.0", "MPFever-1.3.0.zip") + "," + R("1.2.0", all) + "]";
+            foreach (var p in new[] { "MPFever-Linux-x64.tar.gz", "MPFever-macOS-arm64.zip", "MPFever-macOS-x64.zip" })
+                C(Updater.Newest(json, "1.0.0", false, p) is UpdateInfo u && u.Version == "1.2.0" && u.ZipUrl.EndsWith("/" + p, StringComparison.Ordinal), p + ": the newest release that has it");
+            C(Updater.Newest(json, "1.2.0", false, "MPFever-Linux-x64.tar.gz") == null, "nothing newer");
+            C(Updater.Newest("[" + R("1.2.0", all) + "]", "1.0.0") is UpdateInfo w && w.ZipUrl.EndsWith("/MPFever-1.2.0.zip", StringComparison.Ordinal), "a Windows launcher still takes its own archive from such a release");
+
+            var dir = Path.Combine(Path.GetTempPath(), "mpfever-selftest-package-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                void Put(string f, string text, bool exec = false)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, text);
+                    if (exec) File.SetUnixFileMode(f, (UnixFileMode)0x1ed);     // 0755
+                }
+                bool Exec(string f) => File.Exists(f) && (File.GetUnixFileMode(f) & UnixFileMode.UserExecute) != 0;
+                void Pack(string what, string into)
+                {
+                    using (var p = Process.Start(new ProcessStartInfo("/bin/sh", "-c \"" + what + "\"") { WorkingDirectory = into, UseShellExecute = false })) p.WaitForExit();
+                }
+                var made = Path.Combine(dir, "made");
+                Put(Path.Combine(made, "MPFever", "MPFever"), "new", true);
+                Put(Path.Combine(made, "MPFever", "mod", "mpfever_1", "mod.json"), "new");
+                Put(Path.Combine(made, "MPFever", "mpfever_settings.txt"), "the package's");
+                Pack("tar -czf ../l.tar.gz MPFever", made);
+                var app = Path.Combine(dir, "app");
+                Put(Path.Combine(app, "MPFever"), "old", true);
+                Put(Path.Combine(app, "mod", "mpfever_1", "gone.lua"), "old");
+                Put(Path.Combine(app, "mpfever_settings.txt"), "mine");
+                var files = Path.Combine(dir, "files");
+                UpdateUnix.Unpack(Path.Combine(dir, "l.tar.gz"), files, false);
+                Updater.Install(files, app);
+                C(File.ReadAllText(Path.Combine(app, "MPFever")) == "new" && Exec(Path.Combine(app, "MPFever")), "Linux: the program replaced, still executable");
+                C(File.Exists(Path.Combine(app, "mod", "mpfever_1", "mod.json")) && !File.Exists(Path.Combine(app, "mod", "mpfever_1", "gone.lua")), "  the mod replaced as a whole");
+                C(File.ReadAllText(Path.Combine(app, "mpfever_settings.txt")) == "mine", "  the player's settings kept");
+
+                Put(Path.Combine(made, "MPFever.app", "Contents", "MacOS", "MPFever"), "new", true);
+                System.IO.Compression.ZipFile.CreateFromDirectory(Path.Combine(made, "MPFever.app"), Path.Combine(dir, "m.zip"), System.IO.Compression.CompressionLevel.Fastest, true);
+                var bundle = Path.Combine(dir, "Applications");
+                Put(Path.Combine(bundle, "MPFever.app", "Contents", "MacOS", "MPFever"), "old", true);
+                Put(Path.Combine(bundle, "Other.app", "x"), "other");
+                UpdateUnix.Unpack(Path.Combine(dir, "m.zip"), files + "m", true);
+                Updater.Install(files + "m", bundle);
+                var exe = Path.Combine(bundle, "MPFever.app", "Contents", "MacOS", "MPFever");
+                C(File.ReadAllText(exe) == "new" && Exec(exe) && File.Exists(Path.Combine(bundle, "Other.app", "x")), "macOS: MPFever.app replaced, still executable, the other programs untouched");
+
+                Put(Path.Combine(dir, "bad", "evil.txt"), "x");
+                Pack("tar -czPf ../b.tar.gz ../bad/evil.txt", made);
+                bool refused = false;
+                try { UpdateUnix.Unpack(Path.Combine(dir, "b.tar.gz"), Path.Combine(dir, "in", "files"), false); } catch (IOException) { refused = true; }
+                C(refused && !Directory.Exists(Path.Combine(dir, "in", "bad")), "an archive that writes outside its folder: refused");
+            }
+            catch (Exception e) { C(false, e.ToString()); }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+            return ok;
+        }
+    }
+}
