@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MPFever
+GenericName=Multiplayer for Transport Fever 3
+Comment=Play Transport Fever 3 with other players (experimental)
+Comment[fr]=Jouer à Transport Fever 3 à plusieurs (expérimental)
+Comment[de]=Transport Fever 3 gemeinsam spielen (experimentell)
+Exec=@EXEC@
+Icon=@ICON@
+Terminal=false
+Categories=Game;Simulation;
+StartupWMClass=MPFever
