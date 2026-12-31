@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" MPF_TRACE_OUT="$T/out.txt" MPF_TRACE_NO_STEAM=1
-mkdir -p "$HOME" "$T/game" "$T/kit"
+mkdir -p "$HOME" "$T/game/some place" "$T/kit"
+touch "$T/game/some place/libMoltenVK.dylib"
 host() { clang -arch arm64 -O1 -Wl,-segalign,0x4000 -DPAD="$1" -o "$T/host" test-host.c test-host.S; }
 host 0
 at="$(nm "$T/host" | awk '$3 == "_places" { print $1 }')"
@@ -25,7 +26,7 @@ P
     for kit in committed built; do
         cp trace-game.sh trace.dylib "$T/kit/"; [ $kit = committed ] || bash build.sh "$T/kit/trace.dylib"
         bash "$T/kit/trace-game.sh" "$T/game"
-        grep -q "^the game ended with 0$" "$T/out.txt" || { cat "$T/out.txt"; exit 1; }
+        grep -q "^the game ended with 0 after" "$T/out.txt" || { cat "$T/out.txt"; exit 1; }
         if [ "${uuid:0:1}" = 0 ]; then grep -q "another build of the game: nothing touched" "$T/out.txt"; continue; fi
         for h in add swap apply; do grep -q "^hook $h set 0$" "$T/out.txt" || { cat "$T/out.txt"; exit 1; }; done
         [ "$(grep -c '^ms .* add kind 53 .* extra 1$' "$T/out.txt")" = 240 ]
@@ -35,3 +36,11 @@ P
     done
 done
 echo "PASS: another build is left alone"
+# the graphics driver's description: written for a driver that lies alone, and the game's own one is preferred
+grep -q "^driver description: .*/kit/moltenvk_icd.json$" "$T/out.txt"
+grep -q "some place/libMoltenVK.dylib" "$T/kit/moltenvk_icd.json"
+mkdir -p "$T/game/vulkan/icd.d"; echo '{"ICD":{"library_path":"../x.dylib"}}' > "$T/game/vulkan/icd.d/MoltenVK_icd.json"
+bash "$T/kit/trace-game.sh" "$T/game"
+grep -q "^driver description: .*/vulkan/icd.d/MoltenVK_icd.json$" "$T/out.txt"
+grep -q "^host sees .*/vulkan/icd.d/MoltenVK_icd.json$" "$T/kit/game-output.txt"
+echo "PASS: the graphics driver's description"
