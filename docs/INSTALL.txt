@@ -1,0 +1,130 @@
+MPFever 0.9.8 - Installation and first game
+========================================================
+
+REQUIREMENTS (every player)
+---------------------------
+- Windows 10 or 11 with .NET Framework 4.8 (already included in Windows 10/11).
+- Transport Fever 3 on Steam, GOG or the Epic Games Store (players of the three stores play
+  together), up to date. Every player must have the same game build and the same mods.
+  Mods that only add content (vehicles, buildings...) usually work; a mod with a script that
+  changes the game by itself can make the games drift apart (README.md lists what is known).
+- Steam players: Steam running. (GOG and Epic players: see README.md.)
+- Linux: there is no Linux version of MPFever, and I cannot test on Linux. A player
+  reports that it runs with Proton, with these Steam launch options for Transport Fever 3:
+       WINEDLLOVERRIDES="winhttp=n,b" bash -c 'exec "${@/TransportFever3.exe/MPFever.exe}"' -- %command%
+  with the files of the archive's MPFever folder extracted into the game's folder (next to
+  TransportFever3.exe). Since 0.5.13, MPFever copies its mod into the game's mods/release/mpfever_1
+  by itself when it runs under Wine or Proton, at every start, so its automatic updates reach it too.
+
+
+1. INSTALLATION (every player)
+------------------------------
+1. Close Transport Fever 3.
+2. Extract the archive anywhere, for example to your Desktop. Keep the folder structure:
+       MPFever\
+         MPFever.exe
+         winhttp.dll
+         mod\mpfever_1\...
+         (documentation files)
+   Extract ALL the files: MPFever.exe copied alone, without winhttp.dll next to it, leaves
+   the game's native module old or missing, and the sessions with the other players then
+   reload every two minutes (MPFever says so at start).
+3. Start MPFever.exe. At start it finds the game through Steam, installs the mod and
+   enables it for new games. The log window shows "Mod installed in ...".
+   - If Windows SmartScreen says "Windows protected your PC": click "More info", then
+     "Run anyway".
+   - MPFever also copies winhttp.dll into the game folder (see "What MPFever changes on
+     your PC" in README.txt).
+
+Always start Transport Fever 3 THROUGH MPFever.exe when you want to play together
+(MPFever.exe starts the game itself). Started normally from Steam, the game is a normal
+solo game: the mod does nothing.
+
+
+2. THE SAVEGAME (host)
+----------------------
+The host plays any of their own savegames, even one created without MPFever: the
+mod is added to it automatically when it is loaded for a multiplayer game. The other
+players receive the host's game automatically when they join (no file to send).
+
+
+3. NETWORK (host)
+-----------------
+The other players connect to the host on TCP port 28090. MPFever asks the host's router to
+open it while a session runs (UPnP, else NAT-PMP) and to close it afterwards; the launcher's
+log says whether it worked. When it did not, choose one:
+a) Port forwarding: on the host's internet box/router, forward TCP port 28090 to the
+   host's PC, and allow MPFever.exe in the Windows firewall (Windows asks the first
+   time you host: tick "Private" and "Public" networks). Needed for Steam invitations.
+b) Virtual LAN: every player installs the same tool, for example Radmin VPN, ZeroTier
+   or Tailscale, and joins the same network. The host gives the IP address shown by
+   that tool; the others join by IP.
+c) Same local network: use the host's local address (for example 192.168.1.20).
+
+
+4. PLAY
+-------
+Everybody: start MPFever.exe. Transport Fever 3 starts by itself (the MPFever window
+stays minimized). In the game's main menu, click the "Multiplayer" card (top left,
+under your profile): the multiplayer page opens. Type your player name at its top right.
+
+Host:
+1. Tab "Host a game": choose the company mode (one company for everybody, or one per
+   player), then click "Host" under the savegame to share (the field at the right of
+   the list filters the savegames by name).
+2. The lobby opens on the same page: your friends join it, and the page lists the
+   players who are there.
+3. Invite friends: click "Invite Steam friends" (or friends right-click you in their
+   Steam friends list, "Join game").
+4. When everybody is there, click "Start the game": every player receives your savegame
+   and every game loads it at the same time. "Close the lobby" cancels.
+
+Other players, either:
+- accept the host's Steam invitation (Transport Fever 3 and MPFever start by
+  themselves if needed; the multiplayer page opens by itself), or
+- tab "Join a game": type the host's address (for example 89.12.34.56 or
+  89.12.34.56:28090), then "Join". A dedicated server may ask for a password: type it
+  in the "Password" field before "Join".
+In the lobby, wait for the host to start the game: the host's game is sent to you
+(progress shown on the multiplayer page) and loads by itself.
+You can also join a game that is already running: then every game pauses and reloads
+the host's game for a few seconds, and everybody continues together.
+
+During the game:
+- Play normally. Anybody can build, buy vehicles, create lines...
+- Speed and pause: use the game's own speed buttons (they ask the host). Every game
+  always runs at the same speed.
+- If the games differ, MPFever corrects it: money at once; anything else with an
+  automatic resynchronisation (pause, everybody reloads the host's game, about 20
+  seconds, then the game resumes by itself). Do not touch anything while it loads.
+- To stop: the host saves the game (normal save), then everybody quits. Closing the
+  game also closes MPFever.
+
+Developer mode (MPFever.exe --dev) keeps the old window with the Host / Join buttons
+and the local test.
+
+A world can also run on a dedicated server, a PC of its own that nobody plays on
+: download the separate archive MPFever-<version>-server.zip (its folder is called
+MPFever-Server, its MPFever.exe opens the server's window) and read SERVER.txt in it.
+
+
+TROUBLESHOOTING
+---------------
+- "Transport Fever 3 not found": MPFever looks in the Steam libraries, where GOG installs
+  the game and in the Epic Games Store's installs. Elsewhere, it asks for the game's
+  TransportFever3.exe once and keeps that folder. With several copies on one PC (Steam,
+  GOG, Epic), it asks once which one to use (⚙ Settings: "Choose the copy of the game").
+  GOG and Epic players join with the host's address (joining through Steam is for Steam
+  players); players of the three stores play together (0.8.0).
+- "Bad Image ... winhttp.dll ... error status 0xc0e90002" when the game starts: Windows'
+  Smart App Control blocks MPFever's file (MPFever now says so). Turn it off: Windows
+  Security > App & browser control > Smart App Control settings > Off (Windows'
+  antivirus stays on; on some Windows versions it cannot be turned on again without
+  reinstalling Windows).
+- "Cannot connect": check the address, the port, the host's firewall / port
+  forwarding, or use a virtual LAN.
+- No "Multiplayer" card in the main menu: the game was not started by
+  MPFever.exe, or another winhttp.dll is in the game folder (see the MPFever log).
+- The game shows "press any key" after a resynchronisation and does not continue: press
+  a key, and please report it (with the logs, see README.txt).
+- Something does not appear in the other game: please report it with the logs.
