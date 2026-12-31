@@ -369,15 +369,17 @@ namespace MPFever
         /// <summary>The lines of native.log about the menu, whole ones only, without their time.</summary>
         internal static IEnumerable<string> MenuLines(string log) => log.Substring(0, log.LastIndexOf('\n') + 1).Split('\n').Select(l => l.TrimEnd('\r'))
             .Select(l => l.Substring(l.IndexOf(' ') + 1)).Where(l => l.StartsWith("lua_load: ", StringComparison.Ordinal) || l.StartsWith("main menu: ", StringComparison.Ordinal));
-        /// <summary>The library's path as the loader takes it: both lists end a name at ":", LD_PRELOAD at a space too. Such a path:
+        /// <summary>The library's path as the loader takes it: both lists end a name at ":", LD_PRELOAD at a space too. Such a path, and on macOS any:
         /// a copy in the session's folder.</summary>
         internal static string Loadable(string file, string sessionDir)
         {
             bool Bad(string p) => p.Contains(':') || !Shell.IsMac && p.Any(char.IsWhiteSpace);
-            if (!Bad(file)) return file;
+            if (!Bad(file) && !Shell.IsMac) return file;
             var copy = Path.Combine(sessionDir, Path.GetFileName(file));
             if (Bad(copy)) { Log.Warn("Native library: the system cannot load it from " + file); return file; }
-            File.Copy(file, copy, true);
+            // macOS: always a copy, written anew. The mark of a downloaded file stays on what lies inside an application the player has
+            // allowed; a program told to load such a library is ended at once (exit code 134). File.Copy would take the mark along.
+            File.WriteAllBytes(copy, File.ReadAllBytes(file));
             var sigs = Path.Combine(Path.GetDirectoryName(file), "mpfever_sigs_unix.txt");
             if (File.Exists(sigs)) File.Copy(sigs, Path.Combine(sessionDir, "mpfever_sigs_unix.txt"), true);
             return copy;

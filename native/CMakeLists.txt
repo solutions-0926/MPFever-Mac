@@ -58,7 +58,9 @@ else()
 endif()
 
 # The mathematics must give the same bits everywhere: no fused multiply-add, no reordering, no other library's functions.
-set(EXACT -ffp-contract=off -fno-fast-math -fno-builtin -fno-math-errno)
+# (the unwind tables: an exception of the engine goes through lua_load, and so through our function around it. Apple's compiler leaves
+# them out with -fno-exceptions, and the game would end there with "terminate", exit code 134)
+set(EXACT -funwind-tables -fasynchronous-unwind-tables -ffp-contract=off -fno-fast-math -fno-builtin -fno-math-errno)
 add_library(mpfever SHARED unix/mpfever_unix.cpp unix/lua_hook.cpp unix/math_exports.cpp unix/mpf_sqrt.cpp mpf_math.cpp ${OS_FILE})
 target_compile_options(mpfever PRIVATE -O2 -Wall -Wextra -Werror -fvisibility=hidden -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-stack-protector ${EXACT})
 target_compile_definitions(mpfever PRIVATE MPF_VERSION="${MPF_VERSION}")

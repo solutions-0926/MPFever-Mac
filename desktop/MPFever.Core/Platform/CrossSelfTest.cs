@@ -50,7 +50,7 @@ namespace MPFever
                 C(Bottles.SteamOf(null, home) == steam && Bottles.SteamOf(game, home) == steam, "  that bottle's Steam: its savegames and account");
                 var lib = Put("My Games/native/libmpfever.so"); Put("My Games/native/mpfever_sigs_unix.txt"); Put("session/x");
                 var used = NativeLibrary.Loadable(lib, Path.Combine(home, "session"));
-                C(Shell.IsMac ? used == lib : used == Path.Combine(home, "session", "libmpfever.so") && File.Exists(used) && File.Exists(Path.Combine(home, "session", "mpfever_sigs_unix.txt")),
+                C(used == Path.Combine(home, "session", "libmpfever.so") && File.Exists(used) && File.Exists(Path.Combine(home, "session", "mpfever_sigs_unix.txt")),
                     "the native library in a folder with a space: loadable");
                 var env = new Dictionary<string, string>();
                 Bottles.Variables(env, GameRuntime.PrefixAround(game));

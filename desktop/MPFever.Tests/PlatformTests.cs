@@ -459,6 +459,12 @@ namespace MPFever.Tests
             Check(rt.Kind == "crossover" && rt.Before.SequenceEqual(new[] { "--bottle", "Heroic" }), "Heroic with CrossOver: its bottle");
             var env = new System.Collections.Specialized.StringDictionary();
             Check(NativeLibrary.File_.EndsWith("libmpfever.dylib", StringComparison.Ordinal), "the library for macOS");
+            var mine = Put(Path.Combine(tmp, "app of mine", "libmpfever.dylib"), "code");
+            string Xattr(params string[] args) { using var x = Process.Start(new ProcessStartInfo("/usr/bin/xattr", args) { RedirectStandardOutput = true }); var o = x.StandardOutput.ReadToEnd(); x.WaitForExit(); return o; }
+            if (OperatingSystem.IsMacOS()) Xattr("-w", "com.apple.quarantine", "0083;00000000;Safari;", mine);
+            var used = NativeLibrary.Loadable(mine, Dir(tmp, "mac library"));
+            Check(used != mine && File.ReadAllText(used) == "code", "  the game is given a copy of it");
+            if (OperatingSystem.IsMacOS()) Check(Xattr(mine).Contains("com.apple.quarantine") && !Xattr(used).Contains("com.apple.quarantine"), "  without the mark of a downloaded file");
         }
 
         static void Paths()

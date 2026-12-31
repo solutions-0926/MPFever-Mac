@@ -23,6 +23,7 @@ def main():
     a = sys.argv[1:]
     runner = a.pop(a.index("--runner") + 1).split() if "--runner" in a else []
     cc = a.pop(a.index("--cc") + 1).split() if "--cc" in a else ["clang", "-arch", "arm64"] if MAC else ["cc"]
+    cxx = a.pop(a.index("--cxx") + 1).split() if "--cxx" in a else ["clang++", "-arch", "arm64"] if MAC else ["c++"]
     a = [x for x in a if not x.startswith("--")]
     lib = next(p for p in (Path(a[0]).resolve() / n for n in ("libmpfever.dylib", "libmpfever.so")) if p.exists())
     src = Path(a[1])
@@ -63,6 +64,18 @@ def main():
             if i == 0:
                 r, log = run(exe, "off", MPFEVER_MENUHOOK="0")
                 check(r.stdout == plain.stdout and "MPFEVER_MENUHOOK=0" in log, "MPFEVER_MENUHOOK=0: nothing added", r.stdout + log)
+        # an exception that goes through lua_load must go through the module too ("terminate", exit code 134, otherwise)
+        exe = t / "throw" / "TransportFever3"
+        exe.parent.mkdir()
+        objects = []
+        for f in [HERE / "luathrow.cpp", *files]:
+            objects.append(str(t / (Path(f).stem + ".o")))
+            subprocess.run([*(cxx if str(f).endswith(".cpp") else cc), "-O2", "-fexceptions", "-w", "-DLUA_COMPAT_ALL", "-DLUA_USE_POSIX", f"-I{src}", "-c", "-o", objects[-1], str(f)], check=True)
+        subprocess.run([*cxx, "-o", str(exe), *objects, "-lm"], check=True)
+        r, log = run(exe, "throw-off", session=False)
+        check(r.returncode == 0 and r.stdout == "caught 7\n" * 2, "an exception through lua_load, without the module", r.stderr)
+        r, log = run(exe, "throw-on")
+        check(r.returncode == 0 and r.stdout == "caught 7\n" * 2 and "lua_load: hooked at" in log, "  and with it: the game catches it as before", f"exit {r.returncode} {r.stderr} {log}")
     print("FAILED: " + ", ".join(fails) if fails else "all passed")
     return 1 if fails else 0
 

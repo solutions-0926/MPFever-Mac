@@ -27,7 +27,10 @@ game's `gui/menu/main_menu.tl` gets one statement in front. `native/unix/lua_hoo
 `lua_load` is recognised by its own code (`if (!chunkname) chunkname = "?"`, what follows, and who calls it). Unless exactly one
 function is like that, nothing is touched. `native.log` and MPFever's own log say what happened (`lua_load: ...`, `main menu: ...`).
 `MPFEVER_MENUHOOK=0` turns it off. `native/tests/test_luahook.py` proves it in programs with a real Lua 5.2 (five ways of compiling);
-**in the real Mac game it has not run yet.**
+**in the real Mac game it has not worked yet**: with the first build that had it (`mac-0.9.17-3`) the game ended at once with exit
+code 134. Two causes were found and are fixed, which of them it was is not known: the library had no unwind tables, so an exception
+of the engine passing through it ended the game; and it was loaded from inside the application, where it still carried macOS's mark
+of a downloaded file. The game gets a copy in the session's folder now.
 
 ## What is known of the Mac build
 
