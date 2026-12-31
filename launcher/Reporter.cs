@@ -458,7 +458,7 @@ namespace MPFever
             if (Environment.GetEnvironmentVariable("MPFEVER_REPORTKEEPDRIFT") == "0") return false;
             string n = name.Replace((char)92, '/');
             n = n.Substring(n.LastIndexOf('/') + 1).ToLowerInvariant();
-            return n.StartsWith("sdump_drift") || n.StartsWith("sdump_epochs") || n.StartsWith("drift_") || n.StartsWith("load_diag_") || n == "native_drift.txt" || n.StartsWith("vdump_drift") || n.StartsWith("ids_");
+            return n.StartsWith("sdump_drift", StringComparison.Ordinal) || n.StartsWith("sdump_epochs", StringComparison.Ordinal) || n.StartsWith("drift_", StringComparison.Ordinal) || n.StartsWith("load_diag_", StringComparison.Ordinal) || n == "native_drift.txt" || n.StartsWith("vdump_drift", StringComparison.Ordinal) || n.StartsWith("ids_", StringComparison.Ordinal);
         }
 
         internal static bool TrimmableText(string name) =>
@@ -698,7 +698,7 @@ namespace MPFever
         public static bool EarlierFile(string path)
         {
             var n = Path.GetFileName(path).ToLowerInvariant();
-            if (n.StartsWith("ids_") || n.StartsWith("drift_") || n.StartsWith("sdump_drift") || n.StartsWith("vdump_drift") || n.StartsWith("sdump_epochs") || n.StartsWith("load_diag_") || n == "native_drift.txt" || n == "native_load.txt") return true;
+            if (n.StartsWith("ids_", StringComparison.Ordinal) || n.StartsWith("drift_", StringComparison.Ordinal) || n.StartsWith("sdump_drift", StringComparison.Ordinal) || n.StartsWith("vdump_drift", StringComparison.Ordinal) || n.StartsWith("sdump_epochs", StringComparison.Ordinal) || n.StartsWith("load_diag_", StringComparison.Ordinal) || n == "native_drift.txt" || n == "native_load.txt") return true;
             return n == "mod.log" || n == "out.log" || n == "in.log" || n == "native.log" || n == "native_events.log" || n == "results.log"
                 || n == "resync_claims.txt" || n == "companies.txt" || n == "identity.txt";
         }
@@ -1135,7 +1135,13 @@ namespace MPFever
             var bytes = ms.ToArray();
             string text;
             try { text = new UTF8Encoding(false, true).GetString(bytes); }
-            catch { text = Encoding.GetEncoding(1252).GetString(bytes); }
+            catch
+            {
+#if MPF_CROSS
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);   // (.NET knows Windows' old encodings only when asked)
+#endif
+                text = Encoding.GetEncoding(1252).GetString(bytes);
+            }
             var outBytes = new UTF8Encoding(false).GetBytes(Text(text));
             dst.Write(outBytes, 0, outBytes.Length);
         }

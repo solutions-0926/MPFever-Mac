@@ -21,9 +21,19 @@ namespace MPFever
             if (!make) throw new CryptographicException("no key");
             Directory.CreateDirectory(Path.GetDirectoryName(f));
             var key = RandomNumberGenerator.GetBytes(32);
-            using (var s = new FileStream(f, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite })) s.Write(key);
-            File.SetUnixFileMode(f, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            return key;
+            // (always a new file, 0600 from its first byte: one that is there, broken, may be readable by others or be a link.
+            // Written beside, then put in place: another MPFever started at the same moment sees a whole key or none)
+            File.Delete(f);
+            var tmp = f + "." + Guid.NewGuid().ToString("N");
+            using (var s = new FileStream(tmp, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite })) s.Write(key);
+            try { File.Move(tmp, f, false); return key; }
+            catch (IOException)
+            {
+                try { File.Delete(tmp); } catch { }
+                var theirs = File.ReadAllBytes(f);
+                if (theirs.Length == 32) return theirs;
+                throw;
+            }
         }
 
         public static byte[] Protect(byte[] data, byte[] entropy, DataProtectionScope scope)

@@ -9,7 +9,10 @@ namespace MPFever
     /// <summary>Linux and macOS: MPFever's folders and the desktop's own commands (xdg-open, open).</summary>
     static partial class Shell
     {
-        public static readonly bool IsMac = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+        static readonly bool mac = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+        /// <summary>(tests) macOS' paths looked at on Linux.</summary>
+        internal static bool? MacForTest;
+        public static bool IsMac => MacForTest ?? mac;
         public static readonly bool IsArm64 = RuntimeInformation.OSArchitecture == Architecture.Arm64;
         public static string Home => Environment.GetEnvironmentVariable("HOME") is string h && h != "" ? h : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
@@ -76,6 +79,17 @@ namespace MPFever
 
         /// <summary>Written for the Windows game, which starts it through Wine (an invitation accepted in the game).</summary>
         public static string ProgramForGame => GameRuntime.Current.Prefix?.ToWindows(ProgramFile) ?? ProgramFile;
+
+        /// <summary>Writes a file of the game's folder beside it, then puts it in its place: a link there (another tool's, a
+        /// developer's) is replaced, what it leads to is not written; and a running game keeps the module it has mapped (written
+        /// into, that one would crash: nothing locks a file in use here).</summary>
+        public static void Replace(string path, Action<string> write)
+        {
+            var tmp = path + ".mpfever-new";
+            File.Delete(tmp);
+            try { write(tmp); File.Move(tmp, path, true); }
+            catch { try { File.Delete(tmp); } catch { } throw; }
+        }
 
         public static void StartAgain(string args, string workDir)
         {

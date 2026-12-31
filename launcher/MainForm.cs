@@ -898,10 +898,10 @@ namespace MPFever
                 case LogLevel.Section: return Theme.Accent;
             }
             // the kind written in the text itself
-            if (s.StartsWith("!!!")) return Theme.Danger;
-            if (s.StartsWith("===")) return Theme.Accent;
-            if (s.StartsWith("    ~")) return Theme.Warning;
-            if (s.StartsWith("    ")) return Theme.Muted;
+            if (s.StartsWith("!!!", StringComparison.Ordinal)) return Theme.Danger;
+            if (s.StartsWith("===", StringComparison.Ordinal)) return Theme.Accent;
+            if (s.StartsWith("    ~", StringComparison.Ordinal)) return Theme.Warning;
+            if (s.StartsWith("    ", StringComparison.Ordinal)) return Theme.Muted;
             return Theme.Text;
         }
 
@@ -2519,7 +2519,7 @@ namespace MPFever
                     {
                         var dest = Path.GetFullPath(Path.Combine(target, e.FullName));
                         if (!dest.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new Exception("bad path " + e.FullName);
-                        if (e.FullName.EndsWith("/") || e.FullName.EndsWith("\\")) { Directory.CreateDirectory(dest); continue; }
+                        if (e.FullName.EndsWith("/", StringComparison.Ordinal) || e.FullName.EndsWith("\\", StringComparison.Ordinal)) { Directory.CreateDirectory(dest); continue; }
                         Directory.CreateDirectory(Path.GetDirectoryName(dest));
                         e.ExtractToFile(dest, false);
                     }
@@ -3134,8 +3134,8 @@ namespace MPFever
             }
             if (risky == "") return;
             var items = risky.Split(',').Select(x => x.Trim()).Where(x => x.Length > 1).ToList();
-            string with = string.Join(", ", items.Where(x => x.StartsWith("+")).Select(x => x.Substring(1)));
-            string without = string.Join(", ", items.Where(x => x.StartsWith("-")).Select(x => x.Substring(1)));
+            string with = string.Join(", ", items.Where(x => x.StartsWith("+", StringComparison.Ordinal)).Select(x => x.Substring(1)));
+            string without = string.Join(", ", items.Where(x => x.StartsWith("-", StringComparison.Ordinal)).Select(x => x.Substring(1)));
             var text = with != "" && without == ""
                 ? F("{0} joue AVEC {1}, pris pour personnel(s) à la main : ce mod change la partie, les jeux vont se désynchroniser. Tout le monde doit avoir les mêmes mods (ou {0} le retire de ses mods personnels).",
                     "{0} plays WITH {1}, taken for personal by hand: this mod changes the game, the games will desync. Everybody needs the same mods (or {0} takes it out of their personal mods).", who, with)
@@ -4931,7 +4931,7 @@ namespace MPFever
             foreach (var nm in names)
             {
                 string v = mods != null && mods.TryGetValue(nm, out var x) && !string.IsNullOrEmpty(x) ? x : "none";
-                if (v != "none" && v != "absent" && v != "off") { who.Add(nm + " (" + v + ")"); if (v.Split(',').Any(t => t.StartsWith("+"))) adds = true; }
+                if (v != "none" && v != "absent" && v != "off") { who.Add(nm + " (" + v + ")"); if (v.Split(',').Any(t => t.StartsWith("+", StringComparison.Ordinal))) adds = true; }
             }
             string list = who.Count > 0 ? string.Join(", ", who) : T("aucun", "none");
             return F("MPFever : les jeux ont chargé la partie différemment (un jeu a une entité de plus : chaque nouveau véhicule y prend un autre numéro, les jeux vont se resynchroniser sans cesse). Mods personnels de ce chargement : {0}. Donnez à tout le monde les mêmes mods ou retirez ces mods personnels.",
@@ -4999,7 +4999,7 @@ namespace MPFever
 
         /// <summary>(0.9.8, #502) A load plan without its "add" lines (the player's own personal mods), see OnLoadSplit.</summary>
         internal static string PlanWithoutAdds(string plan) =>
-            string.Join("", (plan ?? "").Split('\n').Where(l => l.Trim() != "" && !l.StartsWith("add\t")).Select(l => l + "\n"));
+            string.Join("", (plan ?? "").Split('\n').Where(l => l.Trim() != "" && !l.StartsWith("add\t", StringComparison.Ordinal)).Select(l => l + "\n"));
 
         /// <summary>(0.9.12, #647) The games' "loadDigest" values prove that their loads made other worlds: every game has a measure
         /// ("step/digest", K.loadDigestAt of the bridge) and they are not all the same. "off", "absent" or "none" on any game: no
@@ -5037,7 +5037,7 @@ namespace MPFever
             {
                 string v = mods != null && mods.TryGetValue(nm, out var x) && !string.IsNullOrEmpty(x) ? x.Trim().Trim('"') : "none";
                 if (NotMeasured(v)) continue;
-                if (v.Split(',').Any(t => t.Trim().StartsWith("-"))) return true;
+                if (v.Split(',').Any(t => t.Trim().StartsWith("-", StringComparison.Ordinal))) return true;
             }
             return false;
         }
@@ -5051,7 +5051,7 @@ namespace MPFever
             foreach (var l in (plan ?? "").Split('\n'))
             {
                 if (l.Trim() == "") continue;
-                if (l.StartsWith("drop\t"))
+                if (l.StartsWith("drop\t", StringComparison.Ordinal))
                 {
                     string id = l.Substring(5).Trim();
                     bool has = false;
@@ -5703,7 +5703,7 @@ namespace MPFever
                         var h = LuaLit.Parse(m.Payload) as Dictionary<object, object> ?? new Dictionary<object, object>();
                         bool yes = h.TryGetValue("yes", out var yv) && yv is bool yb && yb;
                         if (!yes) { Log.W(F("{0} ne prend pas les mods proposés.", "{0} does not take the mods offered.", BaseName(from.Name))); modSendText = F("{0} ne prend pas les mods.", "{0} does not take the mods.", BaseName(from.Name)); MenuStatus(); break; }
-                        if (ids == null || !ids.StartsWith("offered:")) break;
+                        if (ids == null || !ids.StartsWith("offered:", StringComparison.Ordinal)) break;
                         var list = ids.Substring(8).Split(',').Where(x => x != "").ToList();
                         lock (modAsks) modAskDone[from.Name] = "sent";
                         var peer = from;
@@ -7340,8 +7340,8 @@ namespace MPFever
                     if (risky.Count > 0 && riskKey != riskyAnnounced)
                     {
                         riskyAnnounced = riskKey;
-                        var without = risky.Where(x => x.StartsWith("-")).Select(x => x.Substring(1)).ToList();
-                        var with = risky.Where(x => x.StartsWith("+")).Select(x => x.Substring(1)).ToList();
+                        var without = risky.Where(x => x.StartsWith("-", StringComparison.Ordinal)).Select(x => x.Substring(1)).ToList();
+                        var with = risky.Where(x => x.StartsWith("+", StringComparison.Ordinal)).Select(x => x.Substring(1)).ToList();
                         string a = string.Join(", ", without), b = string.Join(", ", with);
                         string warn = with.Count == 0
                             ? F("MPFever : ce jeu tourne SANS {0} (mods pris pour personnels à la main). S'ils changent la partie, les jeux vont se désynchroniser : tout le monde doit avoir les mêmes mods.",
@@ -7442,7 +7442,7 @@ namespace MPFever
                 var raw = lines[li];
                 if (ClosedGames() != "") { AutoLine("recplay: a game closed: " + ClosedGames()); break; }
                 var p = raw.Split('\t');
-                if (p.Length == 0 || p[0] == "" || p[0].StartsWith("#")) continue;
+                if (p.Length == 0 || p[0] == "" || p[0].StartsWith("#", StringComparison.Ordinal)) continue;
                 switch (p[0])
                 {
                     case "msg":

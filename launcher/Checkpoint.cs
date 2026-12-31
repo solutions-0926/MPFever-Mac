@@ -162,7 +162,7 @@ namespace MPFever
         {
             Log.Line += l => Console.WriteLine(l);
             int i = Array.IndexOf(args, "--fetch-save");
-            string name = i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : "Resume";
+            string name = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : "Resume";
             try { Console.WriteLine(FetchSaveFromRelay(name, out _)); return 0; }
             catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
         }
