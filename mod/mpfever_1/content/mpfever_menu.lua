@@ -2059,7 +2059,15 @@ local function setup()
 				for _, m in ipairs(mods) do if m.source ~= "DLC" then kept[#kept + 1] = m end end
 				mods = kept
 			end
-			if #mods > 0 then
+			-- (this player's own personal mods: shown also when the host's game has no mod, they are added to it all the same)
+			local mine = {}
+			if not isHost then
+				for e in (st.myMods or ""):gmatch("[^;]+") do
+					local id, how, on = e:match("^([^|]*)|([^|]*)|([^|]*)$")
+					if id and id ~= "" then mine[#mine + 1] = { id = id, how = how, on = on == "1" } end
+				end
+			end
+			if #mods > 0 or #mine > 0 then
 				-- each mod with what is wrong first: missing here, another version than the host's, known to break a session,
 				-- then the untested scripts, the mods MPFever made work, and the others (models, interface, data)
 				local W = SIDE_W - 40
@@ -2187,11 +2195,6 @@ local function setup()
 				end
 				-- this player's own personal mods (only its interface: loaded in its game alone), each on or off
 				if not isHost then
-					local mine = {}
-					for e in (st.myMods or ""):gmatch("[^;]+") do
-						local id, how, on = e:match("^([^|]*)|([^|]*)|([^|]*)$")
-						if id and id ~= "" then mine[#mine + 1] = { id = id, how = how, on = on == "1" } end
-					end
 					if #mine > 0 then
 						rows[#rows + 1] = gap(1, 10)
 						rows[#rows + 1] = text(T("Vos mods personnels", "Your personal mods"), "font-scale-title-3")
