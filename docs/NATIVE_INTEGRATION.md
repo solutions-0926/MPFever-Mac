@@ -84,6 +84,11 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     (constructions, town buildings, later persons). A resynchronisation took 39 s and the worlds were the same again, for a while.
     Lua's seed was not yet constant on the Mac then: the likely cause, not a proven one. The game's hello now has `ord`, the order
     of three tables, in the host's log, to compare the two games.
+  * The next session, with the seed constant (the log: `fixed at program+0x4c00228`): the towns no longer differ in the first second.
+    After 10 s one junction's configuration differed, after 31 s one segment (402 / 403), later persons and vehicles; no reload in the
+    90 s the log covers. Not proven yet, but fitting: the Windows module changes how a town's new street is bent (`TownField464`), and
+    sorts several lists; the Mac game does neither. `tools/mac/find-sim.pl` reads the Mac build for those places, and counts the
+    instructions that multiply and add in one step, which round otherwise than a PC's two.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
   * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed
