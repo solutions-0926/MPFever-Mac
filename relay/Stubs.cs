@@ -42,7 +42,6 @@ namespace MPFever
         public static string ProgramDir => AppContext.BaseDirectory;
         public static string DataDir => AppContext.BaseDirectory;
         public static string ProgramForGame => "";
-        public static void Replace(string path, Action<string> write) => write(path);
     }
 
     // which simulation a game has (Sim.cs): the relay starts none, its self-test's players are those of the Windows build
