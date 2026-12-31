@@ -19,7 +19,7 @@ Therefore:
 | Linux, Steam | the **Windows** game under **Proton** | Steam > the game > Properties > Compatibility > a Proton version. Start it once from Steam, up to its menu, then start MPFever |
 | Linux, GOG or Epic | the Windows game in **Heroic** (its Wine or Proton is used), or your own Wine | settings `winebin=`, `wineprefix=` in `mpfever_settings.txt` |
 | Steam Deck | as Linux with Proton, in desktop mode | the game itself is not rated for the Deck: not tested |
-| Mac | the Windows game in **CrossOver** | not tested; the game's graphics under CrossOver are unknown |
+| Mac | the Windows game in a bottle of **CrossOver** or Whisky, with the Windows Steam in the same bottle | MPFever finds the bottle, starts its Steam and the game. Not tested; the game's graphics there are unknown |
 | Linux or Mac, native game | only players with the **same** native build | experimental: MPFever's engine hooks are off there, expect drifts |
 
 The host refuses a player whose build computes another world, before the savegame is sent, and says why.
@@ -58,7 +58,7 @@ What the Windows program used, and what it became. "Shared" is the same source f
 | Steam libraries, which Proton | `libraryfolders.vdf` | the same file, `config.vdf` (CompatToolMapping), `compatdata/3493540/pfx` | done |
 | GOG, Epic | registry, Epic manifests | Heroic's lists and its Wine settings | done |
 | Game's executable | `TransportFever3.exe` | PE, ELF or Mach-O told apart by content | done |
-| Start of the game | `CreateProcess` | Proton in Steam's runtime, Wine, CrossOver, or the native program | done, game not tested |
+| Start of the game | `CreateProcess` | Proton in Steam's runtime, Wine, CrossOver, Whisky, or the native program | done, game not tested |
 | Session folder | `%TEMP%` | `C:\mpfever\sessions` in the game's prefix, so both sides see it | done |
 | Savegames, mods, mod.io | `%USERPROFILE%`, Steam's `userdata` | the same places mapped into the prefix or Steam's folder | done |
 | Processes, memory, processor (WMI, `kernel32`) | Win32 | `/proc`, `ps`, `sysctl` | done |
@@ -96,7 +96,7 @@ build, under Proton and Wine too, sends nothing new and works with the released 
   Windows game in CrossOver.
 * A native game signed with the Hardened Runtime and without the entitlement `com.apple.security.cs.allow-dyld-environment-variables`
   ignores `DYLD_INSERT_LIBRARIES`: `libmpfever.dylib` is then simply not loaded, and the launcher runs without it. MPFever does not
-  re-sign the game. Whether the released game is signed that way is not known.
+  re-sign the game. Build 26129055 was signed ad hoc, without the Hardened Runtime: loading works there (see NATIVE_INTEGRATION.md).
 * A package without an Apple Developer ID is signed ad hoc: the first start needs a right click > Open, or System Settings >
   Privacy & Security > Open Anyway.
 * The native game exists for Apple Silicon only. `MPFever-macOS-x64.zip` is for Intel Macs that run the Windows game.
@@ -104,9 +104,9 @@ build, under Proton and Wine too, sends nothing new and works with the released 
 ## Remaining limits
 
 1. Not one session was played with the real game on any of the new platforms.
-2. No engine hook in native games: no address or signature of a native build has been validated, and none is guessed. What is
+2. No engine hook in native games (one constant in one Mac build aside), and none is guessed. What is
    needed: a native build, its signatures found and checked in the running game, then hooks for its calling convention (System V,
-   ARM64). On macOS the game's code pages are signed: changing them needs an entitlement of the game itself.
+   ARM64).
 3. No official plug-in interface for native code is known; the documented Lua mod interface is what the mod uses already.
 4. The game needs a display server even as a dedicated server (Xvfb is enough) and a Vulkan driver.
 5. Steam invitations and networking through Steam under Proton: not tested; IP and relay do not depend on it.

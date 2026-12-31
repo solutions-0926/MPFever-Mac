@@ -36,6 +36,24 @@ namespace MPFever
             }
             finally { File.Delete(arch); }
 
+            var home = Path.Combine(Path.GetTempPath(), "mpfever-selftest-bottles-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string Put(string file, string text = "x") { var p = Path.Combine(home, file); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, text); return p; }
+                Put(Bottles.CrossOverBottles + "/Empty/drive_c/windows/x");
+                C(!Bottles.GameDirs(home).Any() && Bottles.SteamOf(null, home) == null, "Mac: a bottle without the game: none");
+                var c = Bottles.WhiskyBottles + "/B1/drive_c/";
+                var steam = Path.GetDirectoryName(Put(c + "Program Files (x86)/Steam/steam.exe"));
+                Put(c + "Program Files (x86)/Steam/steamapps/libraryfolders.vdf", "\"libraryfolders\"\n{\n\"0\"\n{\n\"path\" \"C:\\\\Program Files (x86)\\\\Steam\"\n}\n\"1\"\n{\n\"path\" \"C:\\\\Lib\"\n}\n}\n");
+                var game = Path.GetDirectoryName(Put(c + "Lib/steamapps/common/Transport Fever 3/TransportFever3.exe"));
+                C(Bottles.GameDirs(home).Distinct().SequenceEqual(new[] { game }), "Mac: the Windows game in a second library of a bottle's Steam");
+                C(Bottles.SteamOf(null, home) == steam && Bottles.SteamOf(game, home) == steam, "  that bottle's Steam: its savegames and account");
+                var env = new Dictionary<string, string>();
+                Bottles.Variables(env, GameRuntime.PrefixAround(game));
+                C(env.TryGetValue("WINEMSYNC", out var m) && m == "1", "  Whisky's variables");
+            }
+            finally { try { Directory.Delete(home, true); } catch { } }
+
             var dir = Path.Combine(Path.GetTempPath(), "mpfever-selftest-package-" + Guid.NewGuid().ToString("N"));
             try
             {
