@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MPFever for Linux and macOS: the shared launcher (MPFever.Core) in Avalonia windows, and the dedicated server's command line. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>MPFever</AssemblyName>
+    <RootNamespace>MPFever.App</RootNamespace>
+    <ApplicationIcon>..\..\launcher\app.ico</ApplicationIcon>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- packages: one folder, the .NET runtime included (scripts/build-*.sh publish it for one system) -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MPFever.Core\MPFever.Core.csproj" />
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\launcher\app.ico" LogicalName="app.ico" />
+    <InternalsVisibleTo Include="MPFever.Tests" />
+  </ItemGroup>
+</Project>

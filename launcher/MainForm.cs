@@ -19,7 +19,7 @@ namespace MPFever
         public static string[] Args = new string[0];
 
         [STAThread]
-        static int Main(string[] args)
+        internal static int Main(string[] args)
         {
             // --updated: started by the previous MPFever.exe right after it installed an update
             bool updated = args.Contains("--updated");
@@ -28,21 +28,21 @@ namespace MPFever
             // --modscan: each installed mod, whether it is personal (only this player's interface) and why not (diagnostics)
             if (args.Length > 0 && args[0] == "--modscan")
             {
-                Log.Init(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"));
+                Log.Init(Path.Combine(Shell.DataDir, "logs"));
                 foreach (var row in Mods.ScanReport()) Console.WriteLine(row);
                 return 0;
             }
             // --savecompanies <savegame file>: the computer companies a savegame holds, as the host's lobby takes them (diagnostics)
             if (args.Length > 1 && args[0] == "--savecompanies")
             {
-                Log.Init(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"));
+                Log.Init(Path.Combine(Shell.DataDir, "logs"));
                 foreach (var c in SaveInfo.AiCompanies(args[1])) Console.WriteLine("ai:" + c.Number + " colour " + c.Color + " " + c.Name);
                 return 0;
             }
             // --savemods <savegame file>: the mods a savegame lists, read from its start (0.7.0, diagnostics)
             if (args.Length > 1 && args[0] == "--savemods")
             {
-                Log.Init(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"));
+                Log.Init(Path.Combine(Shell.DataDir, "logs"));
                 var t0 = DateTime.UtcNow;
                 var mods = SaveInfo.Mods(args[1]);
                 if (mods == null) Console.WriteLine("no mods list found");
@@ -52,14 +52,14 @@ namespace MPFever
             }
             if (args.Length > 0 && args[0] == "--selftest")
             {
-                Log.Init(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"));
+                Log.Init(Path.Combine(Shell.DataDir, "logs"));
                 Log.Line += l => Console.WriteLine(l);
                 return SelfTest.Run();
             }
             Theme.InitDpi();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Log.Init(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"));
+            Log.Init(Path.Combine(Shell.DataDir, "logs"));
             MainForm.InitLanguage();
             MainForm.JustUpdated = updated;
             // --thanks: the thanks window alone (to look at it)
@@ -106,7 +106,7 @@ namespace MPFever
             if (j >= 0 && j + 1 < args.Length) MainForm.JoinAtStart = args[j + 1];
             // dedicated server: this PC's game runs the world for the players, nobody plays on it (mpfever_server.properties);
             // the server's archive opens its window by itself (server-edition.txt next to MPFever.exe)
-            MainForm.ServerMode = !auto && (args.Contains("--server") || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, MainForm.ServerEditionFile)));
+            MainForm.ServerMode = !auto && (args.Contains("--server") || File.Exists(Path.Combine(Shell.ProgramDir, MainForm.ServerEditionFile)));
             if (MainForm.ServerMode) MainForm.ServerArgs(args, updated);
             bool timer = FineTimer.Begin();
             try { Application.Run(new MainForm(auto)); }
@@ -144,8 +144,12 @@ namespace MPFever
         public static bool Begin()
         {
             if (!Wanted()) return false;
+#if MPF_CROSS
+            return true;   // (Linux and macOS wake a sleeping thread to the millisecond by themselves)
+#else
             KeepResolution();
             try { return timeBeginPeriod(1) == 0; } catch { return false; }
+#endif
         }
         public static void End() { try { timeEndPeriod(1); } catch { } }
     }
@@ -652,7 +656,7 @@ namespace MPFever
             copyBtn.Click += (s, e) => { try { if (logBox.TextLength > 0) Clipboard.SetText(logBox.Text); } catch { } };
             folderBtn.Click += (s, e) =>
             {
-                try { Process.Start("explorer.exe", "\"" + Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs") + "\""); }
+                try { Shell.OpenFolder(Path.Combine(Shell.DataDir, "logs")); }
                 catch (Exception ex) { Log.W(ex.Message); }
             };
 
@@ -686,7 +690,7 @@ namespace MPFever
             credit.MouseLeave += (s, e) => { credit.Font = creditFont; credit.ForeColor = Theme.Accent; };
             credit.Click += (s, e) =>
             {
-                try { Process.Start("https://github.com/dkdknight/MPFever"); }
+                try { Shell.OpenUrl("https://github.com/dkdknight/MPFever"); }
                 catch (Exception ex) { Log.W(ex.Message); }
             };
             // the settings window (session settings read only for a guest once joined)
@@ -712,7 +716,7 @@ namespace MPFever
             kofi.MouseLeave += (s, e) => { kofi.Font = creditFont; kofi.ForeColor = Theme.Accent; };
             kofi.Click += (s, e) =>
             {
-                try { Process.Start("https://ko-fi.com/knighthd"); }
+                try { Shell.OpenUrl("https://ko-fi.com/knighthd"); }
                 catch (Exception ex) { Log.W(ex.Message); }
             };
             // the community: players, help and news
@@ -728,7 +732,7 @@ namespace MPFever
             discord.MouseLeave += (s, e) => { discord.Font = creditFont; discord.ForeColor = Theme.Accent; };
             discord.Click += (s, e) =>
             {
-                try { Process.Start(ThanksDialog.DiscordUrl); }
+                try { Shell.OpenUrl(ThanksDialog.DiscordUrl); }
                 catch (Exception ex) { Log.W(ex.Message); }
             };
             footer.Controls.Add(status);
@@ -1192,10 +1196,9 @@ namespace MPFever
         {
             try
             {
-                var exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MPFever.exe");
                 Log.W(T("Relance de MPFever et de Transport Fever 3...", "Starting MPFever and Transport Fever 3 again..."));
                 // (0.7.4: --launch, the game starts at once, whatever the box « start the game by itself » says)
-                Process.Start(new ProcessStartInfo(exe, updated ? "--updated --launch" : "--launch") { UseShellExecute = false, WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory });
+                Shell.StartAgain(updated ? "--updated --launch" : "--launch", Shell.ProgramDir);
                 Close();
             }
             catch (Exception e)
@@ -1454,6 +1457,9 @@ namespace MPFever
             if (gameDir == null) { gameMissing = true; Log.Err(T("Transport Fever 3 introuvable.", "Transport Fever 3 not found.")); status.Text = T("Jeu introuvable", "Game not found"); return false; }
             var platform = GameInstall.PlatformOf(gameDir);
             Log.W(T("Jeu : ", "Game: ") + gameDir + (platform != "" ? " (" + platform + ")" : ""));
+#if MPF_CROSS
+            if (!GameInstall.WineMode) GameRuntime.Current.Describe();
+#endif
             return true;
         }
 
@@ -1623,6 +1629,12 @@ namespace MPFever
 
         /// <summary>(0.6.3) The game not found (a GOG copy, a folder of its own): the player shows MPFever the game's
         /// TransportFever3.exe, kept in the settings (gamedir). Null when cancelled. MPFEVER_GOG=0: not asked.</summary>
+        // (Linux, macOS: the native game's file too, whose name has no .exe)
+#if MPF_CROSS
+        const string GameFileFilter = "Transport Fever 3|TransportFever3*;*.app";
+#else
+        const string GameFileFilter = "TransportFever3.exe|TransportFever3.exe";
+#endif
         string AskGameDir()
         {
             if (Environment.GetEnvironmentVariable("MPFEVER_GOG") == "0") return null;
@@ -1630,10 +1642,11 @@ namespace MPFever
                                                  "Transport Fever 3 was not found in Steam or GOG.\n\nIf the game is installed elsewhere, show MPFever the TransportFever3.exe file of its folder. Choose that file now?"),
                                          "MPFever", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return null;
-            using (var dlg = new OpenFileDialog { Title = T("Choisissez TransportFever3.exe", "Choose TransportFever3.exe"), Filter = "TransportFever3.exe|TransportFever3.exe", CheckFileExists = true })
+            using (var dlg = new OpenFileDialog { Title = T("Choisissez TransportFever3.exe", "Choose TransportFever3.exe"), Filter = GameFileFilter, CheckFileExists = true })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return null;
                 var dir = Path.GetDirectoryName(dlg.FileName);
+                if (!GameInstall.IsGameDir(dir) && GameInstall.IsGameDir(dlg.FileName)) dir = dlg.FileName;   // (a macOS bundle)
                 if (!GameInstall.IsGameDir(dir)) return null;
                 GameInstall.ChosenDir = dir;
                 SaveSetting("gamedir", dir);
@@ -1683,7 +1696,7 @@ namespace MPFever
 
         // (the self-test's own file: never the player's)
         internal static string SettingsFileForTest;
-        static string SettingsFile => SettingsFileForTest ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mpfever_settings.txt");
+        static string SettingsFile => SettingsFileForTest ?? Path.Combine(Shell.DataDir, "mpfever_settings.txt");
         static readonly object settingsWrite = new object();
 
         internal static Dictionary<string, string> LoadSettings() => LoadSettings(out _);
@@ -3023,7 +3036,7 @@ namespace MPFever
             else if (cmd == "discord")
             {
                 // "Discord" in the in-game MPFever window
-                try { Process.Start(ThanksDialog.DiscordUrl); }
+                try { Shell.OpenUrl(ThanksDialog.DiscordUrl); }
                 catch (Exception ex) { Log.W(ex.Message); }
             }
             else if (cmd == "dropnet")
@@ -3042,7 +3055,7 @@ namespace MPFever
             {
                 // (a player) the folder where to put the host's savegame copied by hand
                 var dir = GameInstall.SaveDirs().FirstOrDefault();
-                if (dir != null) try { Process.Start("explorer.exe", "\"" + dir + "\""); } catch (Exception e) { Log.W("open: " + e.Message); }
+                if (dir != null) try { Shell.OpenFolder(dir); } catch (Exception e) { Log.W("open: " + e.Message); }
             }
             else if (cmd == "recheck")
             {
@@ -3073,8 +3086,8 @@ namespace MPFever
                 // (0.7.0) a DLC's Steam store page (only the pages MPFever knows, from the DLC's id, see Mods.DlcStoreUrl)
                 var url = Mods.DlcStoreUrl(arg ?? "");
                 Log.W(F("Page Steam du DLC {0} : {1}", "Steam page of the DLC {0}: {1}", Mods.DlcName(arg ?? ""), url));
-                try { Process.Start(url); }
-                catch (Exception e) { try { Process.Start(url.Replace("steam://store/", "https://store.steampowered.com/app/")); } catch { Log.W(e.Message); } }
+                try { Shell.OpenUrl(url); }
+                catch (Exception e) { try { Shell.OpenUrl(url.Replace("steam://store/", "https://store.steampowered.com/app/")); } catch { Log.W(e.Message); } }
             }
             else if (cmd == "cancel")
             {
@@ -3863,7 +3876,7 @@ namespace MPFever
                     }
                     AutoLine(total == 0 ? "lua: clean" : "lua: FAILED (" + total + " Lua error line(s) in the games' logs)");
                 }
-                try { File.WriteAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "autotest_result.txt"), autoReport); } catch { }
+                try { File.WriteAllLines(Path.Combine(Shell.DataDir, "autotest_result.txt"), autoReport); } catch { }
                 // (test of the last save a host sends to its server when it closes, Checkpoint.cs: the autotest does not close the window)
                 if (Environment.GetEnvironmentVariable("MPFEVER_FINALKEEP") == "1") try { FinalKeep(); } catch (Exception ex) { Log.W("final keep: " + ex.Message); }
                 foreach (var g in games) g.Kill();
@@ -3908,7 +3921,7 @@ namespace MPFever
                         }
                     }
                     if (last.Count > 0)
-                        File.WriteAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs", "audit-" + (g.Name ?? "game") + ".txt"), last.Values);
+                        File.WriteAllLines(Path.Combine(Shell.DataDir, "logs", "audit-" + (g.Name ?? "game") + ".txt"), last.Values);
                 }
                 catch { }
             }
@@ -4105,7 +4118,7 @@ namespace MPFever
                 // DLCs on its page first, gets what it lacks, and says when it joins (joinready); only then does it get the game
                 bool likeMenu = menuMode || (started && LikeMenu);
                 bool review = likeMenu && !lobbyOpen && JoinReviewOn;
-                relay.Send(p, Msg.Make("welcome", hostName, "{[\"you\"]=" + LuaLit.Quote(p.Name) + ",[\"role\"]=\"client\",[\"v\"]=" + LuaLit.Quote(Version) + ",[\"run\"]=" + LuaLit.Quote(myRun) + ",[\"opts\"]=" + LuaLit.Quote(Options.SessionPayload()) + ",[\"mods\"]=" + LuaLit.Quote(lobbyMods) + ",[\"dlcs\"]=" + LuaLit.Quote(SessionDlcs()) + ",[\"gbuild\"]=" + LuaLit.Quote(Reporter.BuildTag(gameDir))
+                relay.Send(p, Msg.Make("welcome", hostName, "{[\"you\"]=" + LuaLit.Quote(p.Name) + ",[\"role\"]=\"client\",[\"v\"]=" + LuaLit.Quote(Version) + Sim.Field + ",[\"run\"]=" + LuaLit.Quote(myRun) + ",[\"opts\"]=" + LuaLit.Quote(Options.SessionPayload()) + ",[\"mods\"]=" + LuaLit.Quote(lobbyMods) + ",[\"dlcs\"]=" + LuaLit.Quote(SessionDlcs()) + ",[\"gbuild\"]=" + LuaLit.Quote(Reporter.BuildTag(gameDir))
                     + ",[\"rtok\"]=" + LuaLit.Quote(p.Link?.Token ?? "") + (hostSteamId != null ? ",[\"sid\"]=" + LuaLit.Quote(hostSteamId) : "") + (review ? ",[\"review\"]=true" : "") + "}"));
                 Msg[] history; lock (chatLog) history = chatLog.ToArray();
                 foreach (var c in history) relay.Send(p, c);   // the chat so far (a reconnecting player skips what it has)
@@ -4492,6 +4505,19 @@ namespace MPFever
                             var text = hv == ""
                                 ? F("L'hôte utilise une version plus ancienne de MPFever, et vous {0} : tous les joueurs doivent installer la même version.", "The host runs an older version of MPFever, and you run {0}: every player needs the same version.", Version)
                                 : DeniedText(new Dictionary<object, object> { ["reason"] = "version", ["v"] = hv });
+                            deniedText = text;
+                            Log.Err(text);
+                            ClientStatus("denied", 0);
+                            game.AppendChat(0, UnixNow(), "msg", "MPFever", text);
+                            if (menuMode) { menuPhase = "error"; menuText = text; MenuStatus(); }
+                            new Thread(() => { try { client.Dispose(); } catch { } }) { IsBackground = true }.Start();
+                            return;
+                        }
+                        // (another build of the game, which does not compute the same world: see Sim)
+                        if (Sim.Of(w) != Sim.Own && Environment.GetEnvironmentVariable("MPFEVER_ANYVERSION") != "1")
+                        {
+                            clientCancelled = true;
+                            var text = Sim.Text(Sim.Of(w));
                             deniedText = text;
                             Log.Err(text);
                             ClientStatus("denied", 0);
@@ -5568,7 +5594,7 @@ namespace MPFever
                     WarnUnknownBuild(m.Payload);
                     WarnOtherBuild(m.From, m.Payload);
                     // a game started again (resynchronisation): it needs its identity again
-                    if (from != null) relay.Send(from, Msg.Make("welcome", hostName, "{[\"you\"]=" + LuaLit.Quote(from.Name) + ",[\"role\"]=\"client\",[\"v\"]=" + LuaLit.Quote(Version) + ",[\"run\"]=" + LuaLit.Quote(myRun) + ",[\"opts\"]=" + LuaLit.Quote(Options.SessionPayload()) + ",[\"mods\"]=" + LuaLit.Quote(lobbyMods) + ",[\"dlcs\"]=" + LuaLit.Quote(SessionDlcs()) + ",[\"gbuild\"]=" + LuaLit.Quote(Reporter.BuildTag(gameDir))
+                    if (from != null) relay.Send(from, Msg.Make("welcome", hostName, "{[\"you\"]=" + LuaLit.Quote(from.Name) + ",[\"role\"]=\"client\",[\"v\"]=" + LuaLit.Quote(Version) + Sim.Field + ",[\"run\"]=" + LuaLit.Quote(myRun) + ",[\"opts\"]=" + LuaLit.Quote(Options.SessionPayload()) + ",[\"mods\"]=" + LuaLit.Quote(lobbyMods) + ",[\"dlcs\"]=" + LuaLit.Quote(SessionDlcs()) + ",[\"gbuild\"]=" + LuaLit.Quote(Reporter.BuildTag(gameDir))
                         + ",[\"rtok\"]=" + LuaLit.Quote(from.Link?.Token ?? "") + (hostSteamId != null ? ",[\"sid\"]=" + LuaLit.Quote(hostSteamId) : "") + "}"));
                     // (a player who reconnected during the resynchronisation answers under its new name: Philippe#2 for Philippe#1)
                     lock (resyncWaiting) resyncWaiting.RemoveWhere(w => w == m.From || BaseName(w) == BaseName(m.From));
@@ -6927,7 +6953,11 @@ namespace MPFever
 #pragma warning restore CS0649
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemStatusEx m);
 
+#if MPF_CROSS
+        static long LauncherPrivateMb() => SystemInfo.OwnMemory() >> 20;
+#else
         static long LauncherPrivateMb() { using (var p = Process.GetCurrentProcess()) return p.PrivateMemorySize64 >> 20; }
+#endif
 
         /// <summary>(0.7.13, #161/#166) The launcher's own memory and the PC's free memory, for the log: "launcher 3120 MB private,
         /// RAM free 4210 of 16310 MB".</summary>
@@ -6936,6 +6966,9 @@ namespace MPFever
         static string MemText(long privateMb)
         {
             string ram = "RAM free ?";
+#if MPF_CROSS
+            if (SystemInfo.Memory(out var freeB, out var totalB)) return "launcher " + privateMb + " MB private, RAM free " + (freeB >> 20) + " of " + (totalB >> 20) + " MB";
+#endif
             try
             {
                 var m = new MemStatusEx { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemStatusEx)) };
@@ -6960,6 +6993,9 @@ namespace MPFever
                 bool on = ResyncGcOn();
                 // (no compaction of the large objects: the pause stays short)
                 if (on) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
+#if MPF_CROSS
+                if (on) SystemInfo.GiveBackMemory();
+#endif
                 long after = LauncherPrivateMb();
                 Log.Dim("memory (" + where + "): " + b + " -> " + MemText(after));
                 return on ? before - after : -1;

@@ -23,8 +23,8 @@ namespace MPFever
     /// closes, and the previous one into logs\ before it starts the game.</summary>
     static class Reporter
     {
-        public static string ReportsDir => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "reports");
-        public static string LogsDir => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+        public static string ReportsDir => Path.Combine(Shell.DataDir, "reports");
+        public static string LogsDir => Path.Combine(Shell.DataDir, "logs");
         /// <summary>GitHub's limit for a file attached to an issue.</summary>
         const long AttachLimit = 25L * 1024 * 1024;
         /// <summary>Files larger than this are left out of the zip (savegames, census dumps): the text says so.</summary>
@@ -244,6 +244,11 @@ namespace MPFever
         /// <summary>(0.7.5) How many Transport Fever 3 processes run on this PC besides the one of id `exceptPid` (-1: none).</summary>
         public static int OtherGamesRunning(int exceptPid)
         {
+#if MPF_CROSS
+            // (Proton's script is the process MPFever started, the game is one of its own: not "another" game)
+            try { var own = exceptPid < 0 ? null : GameLink.SessionOf(exceptPid); var mine = own == null ? new List<int>() : GameProcesses.OfSession(own); return GameProcesses.All().Count(id => id != exceptPid && !mine.Contains(id)); }
+            catch { return 0; }
+#else
             try
             {
                 int n = 0;
@@ -252,6 +257,7 @@ namespace MPFever
                 return n;
             }
             catch { return 0; }
+#endif
         }
 
         [DllImport("kernel32.dll")] static extern bool IsProcessorFeaturePresent(int feature);
@@ -262,6 +268,13 @@ namespace MPFever
         internal static string RunningNow()
         {
             var parts = new List<string>();
+#if MPF_CROSS
+            var rt = GameRuntime.Current;
+            parts.Add("Transport Fever 3 running " + GameProcesses.All().Count);
+            parts.Add("game build " + rt.Build + ", started with " + (rt.Kind == "" ? "nothing (" + rt.Problem + ")" : rt.Kind) + (rt.Program != null && rt.Kind == "proton" ? " " + string.Join(" ", rt.Before) : ""));
+            if (!rt.WindowsGame) parts.Add("native library " + (NativeLibrary.Status == "" ? "not asked" : NativeLibrary.Status));
+            return string.Join(", ", parts);
+#else
             try
             {
                 var tf = Process.GetProcessesByName("TransportFever3");
@@ -279,23 +292,32 @@ namespace MPFever
             }
             catch { parts.Add("MPFever as administrator ?"); }
             return string.Join(", ", parts);
+#endif
         }
 
         /// <summary>The processor, and whether it has AVX2 (the C library's maths then take their FMA3 versions: two players
         /// with and without them may compute some values a little differently).</summary>
         public static string Processor()
         {
+#if MPF_CROSS
+            return SystemInfo.Cpu() + " (" + Environment.ProcessorCount + " threads, " + (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "ARM64"
+                : System.Runtime.Intrinsics.X86.Avx2.IsSupported ? "AVX2/FMA3 yes" : "AVX2/FMA3 no") + ")";
+#else
             string name = "?";
             try { name = (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", "?") as string ?? "?").Trim(); } catch { }
             string avx2 = "?";
             try { avx2 = IsProcessorFeaturePresent(40) ? "AVX2/FMA3 yes" : "AVX2/FMA3 no"; } catch { }
             return name + " (" + Environment.ProcessorCount + " threads, " + avx2 + ")";
+#endif
         }
 
         /// <summary>Windows' name and build, from the registry (Environment.OSVersion says 6.2 to a program without a
         /// manifest, whatever the Windows).</summary>
         public static string WindowsVersion()
         {
+#if MPF_CROSS
+            return SystemInfo.Name();
+#else
             try
             {
                 const string k = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
@@ -308,6 +330,7 @@ namespace MPFever
             }
             catch { }
             return "Windows " + Environment.OSVersion.Version;
+#endif
         }
 
         /// <summary>The game build: TransportFever3.exe's link timestamp, with its name when known.</summary>
@@ -815,7 +838,7 @@ namespace MPFever
             const int max = 6000;
             if (body.Length > max) body = body.Substring(0, max) + "\n…";
             var url = "https://github.com/" + Updater.Repo + "/issues/new?title=" + Uri.EscapeDataString(title) + "&body=" + Uri.EscapeDataString(body);
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            try { Shell.OpenLink(url); }
             catch (Exception e) { Log.W("report: " + e.Message); }
         }
 
@@ -961,7 +984,7 @@ namespace MPFever
 
         public static void ShowInExplorer(string file)
         {
-            try { Process.Start("explorer.exe", "/select,\"" + file + "\""); }
+            try { Shell.ShowFile(file); }
             catch (Exception e) { Log.W("report: " + e.Message); }
         }
 
@@ -1036,6 +1059,9 @@ namespace MPFever
         // the root of a path, up to the next separator, space, quote or punctuation. It stayed in the logs of 9 stored reports.
         static readonly Regex homePath = new Regex(@"(?i)(?<![\w.\-\\/])((?:[a-z]:)?[\\/]+home[\\/]+)([^\\/\s""'<>|*?:,;()\[\]{}=]+)", RegexOptions.Compiled);
 
+#if MPF_CROSS
+        static Regex ownHome;
+#endif
         static void Init()
         {
             if (userPath != null) return;
@@ -1052,6 +1078,11 @@ namespace MPFever
             var alts = names.Where(n => !string.IsNullOrEmpty(n)).Distinct(StringComparer.OrdinalIgnoreCase).Select(Regex.Escape).ToList();
             // C:\Users\<name>\..., C:/Users/<name>/..., C:\\Users\\<name> (in Lua strings)
             userPath = new Regex(@"(?i)([\\/]+users[\\/]+)(" + (alts.Count > 0 ? string.Join("|", alts) : "(?!x)x") + @")(?=[\\/""'\s]|$)", RegexOptions.Compiled | RegexOptions.Multiline);
+#if MPF_CROSS
+            // (this account's home wherever it is, /root, /var/home/<name>, /Users/<name>, also as the Windows game writes it)
+            var h = Regex.Escape(Shell.Home.TrimEnd('/'));
+            ownHome = new Regex("(?:" + h + "|Z:" + Regex.Escape(Shell.Home.TrimEnd('/').Replace('/', '\\')) + "|Z:" + h + @")(?=[\\/""'\s,;)]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+#endif
             string m = null;
             try { m = Environment.MachineName; } catch { }
             machine = m != null && m.Length >= 4 ? new Regex(@"(?i)(?<![\w-])" + Regex.Escape(m) + @"(?![\w-])", RegexOptions.Compiled) : null;
@@ -1080,6 +1111,9 @@ namespace MPFever
         {
             if (string.IsNullOrEmpty(s)) return s;
             Init();
+#if MPF_CROSS
+            s = ownHome.Replace(s, x => x.Value.StartsWith("Z:", StringComparison.OrdinalIgnoreCase) ? "Z:\\home\\user" : "/home/user");
+#endif
             s = userPath.Replace(s, x => x.Groups[1].Value + "user");
             s = homePath.Replace(s, x => x.Groups[1].Value + "user");
             if (machine != null) s = machine.Replace(s, "pc");

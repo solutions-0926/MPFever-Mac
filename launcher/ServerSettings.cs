@@ -357,7 +357,11 @@ namespace MPFever
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+#if MPF_CROSS
+        static void SetCue(TextBox box, string text) => box.Cue = text;
+#else
         static void SetCue(TextBox box, string text) { try { SendMessage(box.Handle, 0x1501, (IntPtr)1, text); } catch { } }
+#endif
 
         /// <summary>A block on or off (a setting of the other company mode): its inputs disabled, its texts faded (a disabled label
         /// is drawn in the system's grey, unreadable on the dark theme). Each label's own colour is kept in its Tag.</summary>

@@ -773,6 +773,13 @@ namespace MPFever
         /// its short name (C:\Users\MAXEMI~1\...), or else replaced by an ASCII folder shared by the PC's accounts.</summary>
         public static string SessionRoot()
         {
+#if MPF_CROSS
+            // (in the game's Wine prefix, where the game sees it whatever its container; see WinePrefix.Sessions)
+            var inPrefix = GameInstall.WineMode ? null : GameRuntime.Current.Prefix;
+            if (inPrefix != null && inPrefix.Exists && IsAscii(inPrefix.ToWindows(inPrefix.Sessions)))
+                try { Directory.CreateDirectory(inPrefix.Sessions); return inPrefix.Sessions; }
+                catch (Exception e) { Log.W("sessions: " + e.Message); }
+#endif
             var temp = Path.Combine(Path.GetTempPath(), "mpfever");
             if (IsAscii(temp)) return temp;
             try
@@ -800,6 +807,11 @@ namespace MPFever
             return temp;
         }
 
+#if MPF_CROSS
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<int, string> sessionOf = new System.Collections.Concurrent.ConcurrentDictionary<int, string>();
+        /// <summary>The session folder of the game started as that process, or null.</summary>
+        internal static string SessionOf(int pid) => sessionOf.TryGetValue(pid, out var d) ? d : null;
+#endif
         public bool GameRunning => proc != null && !proc.HasExited;
         /// <summary>The game's main window (0 when unknown): the autotests move the mouse over it.</summary>
         public IntPtr Window { get { try { if (proc == null || proc.HasExited) return IntPtr.Zero; proc.Refresh(); return proc.MainWindowHandle; } catch { return IntPtr.Zero; } } }
@@ -958,6 +970,9 @@ namespace MPFever
 
         public void Kill()
         {
+#if MPF_CROSS
+            if (!GameInstall.WineMode) { GameProcesses.Kill(proc, Dir); return; }   // (Proton's and Wine's own processes with it)
+#endif
             try { if (proc != null && !proc.HasExited) proc.Kill(); } catch { }
         }
 
@@ -978,7 +993,7 @@ namespace MPFever
             psi.EnvironmentVariables["MPFEVER_ROLE"] = Role;
             psi.EnvironmentVariables["MPFEVER_LANG"] = L.Code;
             // the native module's places by signature, for a game build it does not know (made by tools/mksigs.py)
-            var sigs = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mpfever_sigs.txt");
+            var sigs = Path.Combine(Shell.ProgramDir, "mpfever_sigs.txt");
             if (File.Exists(sigs)) psi.EnvironmentVariables["MPFEVER_SIGS"] = sigs;
             if (Server) psi.EnvironmentVariables["MPFEVER_SERVER"] = "1";
             if (Headless) psi.EnvironmentVariables["MPFEVER_HEADLESS"] = "1";
@@ -1025,8 +1040,14 @@ namespace MPFever
                 if (psi.EnvironmentVariables["MPFEVER_SIGS"] != null) psi.EnvironmentVariables["MPFEVER_SIGS"] = GameInstall.WinPath(psi.EnvironmentVariables["MPFEVER_SIGS"]);
                 Log.W("Wine: " + psi.FileName + " " + psi.Arguments);
             }
+#if MPF_CROSS
+            if (!GameInstall.WineMode) GameRuntime.For(gameDir).Apply(psi, Dir);
+#endif
             if (Reporter.OtherGamesRunning(-1) > 0) OtherGameSeen = true;
             proc = Process.Start(psi);
+#if MPF_CROSS
+            sessionOf[proc.Id] = Dir;
+#endif
             proc.EnableRaisingEvents = true;
             proc.Exited += (s, e) =>
             {
@@ -1087,6 +1108,16 @@ namespace MPFever
             {
                 if (proc == null || proc.HasExited) return;
                 proc.Refresh();
+#if MPF_CROSS
+                // (proc is Proton's or Steam's script: the game is one of the processes it started)
+                using (var real = GameProcesses.Main(Dir))
+                    if (real != null)
+                    {
+                        Log.W("[" + Name + "] game memory: " + (real.WorkingSet64 >> 20) + " MB in RAM (peak " + (real.PeakWorkingSet64 >> 20) + " MB)"
+                            + (why != null ? " (" + why + "; " + MainForm.MemNow() + ")" : ""));
+                        return;
+                    }
+#endif
                 Log.W(L.F("[{0}] mémoire du jeu : {1} Mo privés, {2} Mo en mémoire vive (pointe {3} Mo)", "[{0}] game memory: {1} MB private, {2} MB in RAM (peak {3} MB)",
                     Name, proc.PrivateMemorySize64 >> 20, proc.WorkingSet64 >> 20, proc.PeakWorkingSet64 >> 20)
                     + (why != null ? " (" + why + "; " + MainForm.MemNow() + ")" : ""));
@@ -1952,7 +1983,7 @@ namespace MPFever
             }
             else Link.Reset(null);   // (a new player: the host counts from this join; what waited is dropped)
             myName = name;
-            Send(Msg.Make("join", name, "{[\"v\"]=" + LuaLit.Quote(MainForm.Version)
+            Send(Msg.Make("join", name, "{[\"v\"]=" + LuaLit.Quote(MainForm.Version) + Sim.Field
                 + (string.IsNullOrEmpty(password) ? "" : ",[\"pw\"]=" + LuaLit.Quote(password)) + claim + (tunnelHost ? ",[\"host\"]=true" + (string.IsNullOrEmpty(HostKey) ? "" : ",[\"hk\"]=" + LuaLit.Quote(HostKey)) : "") + (canTakeOver ? ",[\"mig\"]=true" : "") + (tunnelHost && NoHandover ? ",[\"nomig\"]=true" : "") + ",[\"rp\"]=" + RelayProtocol.Number + (string.IsNullOrEmpty(migrationToken) ? "" : ",[\"mtok\"]=" + LuaLit.Quote(migrationToken)) + "}"));
             viaSteam = used != null && used.StartsWith("steam:", StringComparison.Ordinal);
             usedDirect = viaSteam ? null : used;
@@ -2598,7 +2629,11 @@ namespace MPFever
 
         public static bool IsGameDir(string d)
         {
+#if MPF_CROSS
+            return GameFiles.Is(d);   // (the Windows build, or this system's own)
+#else
             try { return !string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d, "TransportFever3.exe")); } catch { return false; }
+#endif
         }
 
         /// <summary>A copy of the game that Steam did not install (GOG, a folder of its own): not in a Steam library's
@@ -2622,7 +2657,8 @@ namespace MPFever
         {
             try
             {
-                var common = Path.GetDirectoryName(gameDir.Replace('/', '\\').TrimEnd('\\'));
+                char sep = Path.DirectorySeparatorChar;
+                var common = Path.GetDirectoryName((sep == '\\' ? gameDir.Replace('/', '\\') : gameDir).TrimEnd(sep));
                 if (common == null || !Path.GetFileName(common).Equals("common", StringComparison.OrdinalIgnoreCase)) return false;
                 var apps = Path.GetDirectoryName(common);
                 return apps != null && File.Exists(Path.Combine(apps, "appmanifest_" + AppId + ".acf"));
@@ -2637,7 +2673,7 @@ namespace MPFever
         /// check (sdump rings) and the detailed logs. Off without that file: nothing changes for the other players.</summary>
         public static bool DiagOn()
             => Environment.GetEnvironmentVariable("MPFEVER_DIAG") == "1"
-               || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "diag.txt"));
+               || File.Exists(Path.Combine(Shell.DataDir, "diag.txt"));
 
         /// <summary>(0.6.4.1) The diagnostic build's variables for a game (see DiagOn); a test's own values are kept.</summary>
         public static void DiagEnv(System.Collections.Specialized.StringDictionary env)
@@ -2675,6 +2711,11 @@ namespace MPFever
         public static IEnumerable<string> GogDirs()
         {
             var found = new List<string>();
+#if MPF_CROSS
+            foreach (var h in HeroicStore.Games()) if (h.Store == "GOG") found.Add(h.Dir);
+            found.AddRange(GameFiles.OtherDirs());
+            if (IsLinux) return found;
+#endif
             foreach (var root in new[] { @"SOFTWARE\WOW6432Node\GOG.com\Games", @"SOFTWARE\GOG.com\Games" })
             {
                 try
@@ -2712,17 +2753,17 @@ namespace MPFever
             // the usual places, as before
             if (Environment.GetEnvironmentVariable("MPFEVER_CHOSENFIRST") != "0" && Environment.GetEnvironmentVariable("MPFEVER_GOG") != "0" && IsGameDir(ChosenDir)) return ChosenDir;
             // 1. launcher placed inside the game folder (MPFever\...)
-            var d = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+            var d = new DirectoryInfo(Shell.ProgramDir);
             while (d != null)
             {
-                if (File.Exists(Path.Combine(d.FullName, "TransportFever3.exe"))) return d.FullName;
+                if (IsGameDir(d.FullName)) return d.FullName;
                 d = d.Parent;
             }
             // 2. Steam libraries
             foreach (var lib in SteamLibraries())
             {
                 var p = Path.Combine(lib, "steamapps", "common", "Transport Fever 3");
-                if (File.Exists(Path.Combine(p, "TransportFever3.exe"))) return p;
+                if (IsGameDir(p)) return p;
             }
             if (Environment.GetEnvironmentVariable("MPFEVER_GOG") == "0") return null;
             // 3. (0.6.3) the folder the player chose, 4. GOG
@@ -2740,6 +2781,10 @@ namespace MPFever
         public static IEnumerable<string> EpicDirs()
         {
             var found = new List<string>();
+#if MPF_CROSS
+            foreach (var h in HeroicStore.Games()) if (h.Store == "Epic") found.Add(h.Dir);
+            if (IsLinux) return found;
+#endif
             try
             {
                 var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
@@ -2847,6 +2892,9 @@ namespace MPFever
 
         public static string SteamPath()
         {
+#if MPF_CROSS
+            if (!WineMode) return SteamUnix.Root();
+#endif
             // The user's SteamPath can be stale (Steam reinstalled elsewhere: it still named the old folder, where only a
             // library was left, so the mod went nowhere and no savegame was found): the first of these that holds steam.exe,
             // then the running Steam's folder
@@ -2904,6 +2952,9 @@ namespace MPFever
         {
             try
             {
+#if MPF_CROSS
+                if (HeroicStore.Of(gameDir) is HeroicGame hg && hg.Store == "Epic") return hg.App;
+#endif
                 var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
                 if (!Directory.Exists(dir)) return null;
                 string norm(string p) => Path.GetFullPath(p).TrimEnd('\\', '/').ToLowerInvariant();
@@ -2930,7 +2981,7 @@ namespace MPFever
 
         public static string FindModSource()
         {
-            var d = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+            var d = new DirectoryInfo(Shell.ProgramDir);
             while (d != null)
             {
                 var m = Path.Combine(d.FullName, "mod", "mpfever_1");
@@ -2943,7 +2994,11 @@ namespace MPFever
         /// <summary>Running under Wine or Proton (Linux, Steam Deck): Wine keeps its own key in the registry it emulates.</summary>
         public static bool UnderWine()
         {
+#if MPF_CROSS
+            return WineMode || GameRuntime.Current.WindowsGame;   // (this launcher runs outside of Wine: what counts is where its game runs)
+#else
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Wine")) return k != null; } catch { return false; }
+#endif
         }
 
         /// <summary>Copies the mod into every Steam user's TF3 mods folder. Under Wine or Proton (issue #93) also into the game's
@@ -3059,6 +3114,9 @@ namespace MPFever
         /// <summary>(0.7.17, #192) The Steam account signed in now (its number, the name of its folder in userdata), null if none.</summary>
         public static string ActiveSteamUser()
         {
+#if MPF_CROSS
+            if (!WineMode) return SteamUnix.ActiveUser(SteamPath());
+#endif
             try
             {
                 using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess"))
@@ -3112,7 +3170,7 @@ namespace MPFever
         /// that every new game includes it. Only while the game is closed (it rewrites settings.lua on exit).</summary>
         public static void EnsureModActive()
         {
-            if (Process.GetProcessesByName("TransportFever3").Length > 0) return;
+            if (Reporter.OtherGamesRunning(-1) > 0) return;
             var steam = SteamPath();
             if (steam == null) return;
             var userdata = Path.Combine(steam, "userdata");
@@ -3138,7 +3196,7 @@ namespace MPFever
         /// <summary>Puts the native module next to the game as winhttp.dll: the game imports WINHTTP.dll and Windows
         /// looks in the game folder first, so the game loads the module itself at startup (it relays every WinHTTP
         /// call to the system library, and stays inert unless the game was started by MPFever).</summary>
-        public static void InstallNative(string gameDir) { NativeStatus = InstallNative(gameDir, AppDomain.CurrentDomain.BaseDirectory); }
+        public static void InstallNative(string gameDir) { NativeStatus = InstallNative(gameDir, Shell.ProgramDir); }
 
         /// <summary>(0.6.5, #111) What InstallNative found: null (installed or up to date), "missing" (no winhttp.dll next to
         /// MPFever.exe: the archive not wholly extracted), "other" (another mod's dll in the game folder), "busy" (the game's
@@ -3150,8 +3208,12 @@ namespace MPFever
         {
             var src = Path.Combine(srcDir, "winhttp.dll");
             var dst = Path.Combine(gameDir, "winhttp.dll");
+#if MPF_CROSS
+            // (a native game takes MPFever's library from the loader, nothing goes into its folder)
+            if (GameFiles.BuildOf(gameDir) is GameBuild gb && (gb == GameBuild.Linux || gb == GameBuild.Mac)) return null;
+#endif
             // a game started by Steam from an MPFever invitation starts MPFever.exe from this path
-            try { File.WriteAllText(Path.Combine(gameDir, "mpfever_path.txt"), System.Reflection.Assembly.GetExecutingAssembly().Location, Encoding.Unicode); } catch (Exception e) { Log.W("mpfever_path.txt: " + e.Message); }
+            try { File.WriteAllText(Path.Combine(gameDir, "mpfever_path.txt"), Shell.ProgramForGame, Encoding.Unicode); } catch (Exception e) { Log.W("mpfever_path.txt: " + e.Message); }
             if (!File.Exists(src)) { Log.Warn(L.T("winhttp.dll absent à côté de MPFever.exe : module natif non installé", "winhttp.dll missing next to MPFever.exe: native module not installed")); return "missing"; }
             if (File.Exists(dst))
             {
@@ -3184,6 +3246,9 @@ namespace MPFever
                 foreach (var l in lines)
                 {
                     var d = (l ?? "").Trim().Replace('/', Path.DirectorySeparatorChar);
+#if MPF_CROSS
+                    if (d.Length > 1 && d[1] == ':') d = GameRuntime.Current.Prefix?.ToHost(d) ?? (d[0] == 'Z' || d[0] == 'z' ? WinePrefix.Insensitive("/", d.Substring(2).Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries)) : "");
+#endif
                     try
                     {
                         if (d == "" || !Path.IsPathRooted(d) || !Directory.Exists(d)) continue;

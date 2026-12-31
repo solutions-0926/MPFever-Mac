@@ -56,7 +56,9 @@ namespace MPFever
         // (n 1-8, colour 1-12, level 1 easy 2 normal 3 hard, money: its start money, absent = the players')
         public string AiCompanies = "";
 
-        public static string DefaultPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FileName);
+        public static string DefaultPath => PathOverride ?? Path.Combine(Shell.DataDir, FileName);
+        /// <summary>Another settings file (a server started with --config: ServerCli of the Linux launcher).</summary>
+        internal static string PathOverride { get; set; }
 
         /// <summary>The file written the first time: every setting with its default value and what it does.</summary>
         public static string Template() => new ServerConfig().Text();
@@ -185,7 +187,14 @@ namespace MPFever
             return c;
         }
 
-        bool Set(string key, string v)
+        /// <summary>Whether a setting of that name exists (a value refused by Set may be of an unknown one).</summary>
+        internal static bool Known(string key)
+        {
+            var line = "\n" + key + "=";
+            return ("\n" + Template().Replace("\r", "")).Contains(line);
+        }
+
+        internal bool Set(string key, string v)
         {
             switch (key)
             {
@@ -287,6 +296,7 @@ namespace MPFever
             reason = null;
             string extra = "";
             if (S("v") != MainForm.Version) { reason = "version"; extra = ",[\"v\"]=" + LuaLit.Quote(MainForm.Version); }
+            else if (Sim.Of(t) != Sim.Own) { reason = "sim"; extra = ",[\"sim\"]=" + LuaLit.Quote(Sim.Own); }
             else if (Password != "" && S("pw") != Password) reason = "password";
             else if (others >= MaxPlayers) { reason = "full"; extra = ",[\"max\"]=" + MaxPlayers; }
             return reason == null ? null : "{[\"reason\"]=" + LuaLit.Quote(reason) + extra + "}";
@@ -357,7 +367,7 @@ namespace MPFever
         readonly List<string> cmdHistory = new List<string>();
         int cmdHistoryPos;
 
-        static string ServerDir => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server");
+        static string ServerDir => Path.Combine(Shell.DataDir, "server");
 
         /// <summary>The server's name as a player name (letters, digits, - and _), the name of its game in the session.</summary>
         string ServerPlayerName()
@@ -509,7 +519,7 @@ namespace MPFever
         string newWorldLastState = "";
         double newWorldOrder = -100;
         int newWorldSaveId;
-        static string NewWorldRequestPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "newworld.txt");
+        static string NewWorldRequestPath => Path.Combine(Shell.DataDir, "newworld.txt");
 
         /// <summary>The text of the request when it asks for the world of the settings and that savegame does not exist yet; else null (a request that no longer applies is removed).</summary>
         string NewWorldRequest()
@@ -885,8 +895,7 @@ namespace MPFever
                 if (!closeWindow)
                     try
                     {
-                        Process.Start(new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MPFever.exe"), string.Join(" ", ServerRunArgs()))
-                            { UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory });
+                        Shell.StartAgain(string.Join(" ", ServerRunArgs()), Environment.CurrentDirectory);
                     }
                     catch (Exception e) { Log.Err(e.Message); }
                 serverClosed = true;
@@ -1238,6 +1247,9 @@ namespace MPFever
                 var jpg = file == null ? null : Path.ChangeExtension(file, ".jpg");
                 if (jpg == null || !File.Exists(jpg)) return null;
                 var bytes = File.ReadAllBytes(jpg);
+#if MPF_CROSS
+                return WorldPictures.Shows == null || WorldPictures.Shows(bytes) ? bytes : null;
+#else
                 using (var ms = new MemoryStream(bytes))
                 using (var bmp = new System.Drawing.Bitmap(ms))
                 {
@@ -1251,6 +1263,7 @@ namespace MPFever
                         }
                     return bright >= 8 ? bytes : null;
                 }
+#endif
             }
             catch { return null; }
         }
@@ -1265,6 +1278,10 @@ namespace MPFever
                 if (file == null) return;
                 var jpg = Path.ChangeExtension(file, ".jpg");
                 if (before != null) { File.WriteAllBytes(jpg, before); return; }
+#if MPF_CROSS
+                var made = WorldPictures.Make?.Invoke(server.Name, server.World + "  ·  " + DateTime.Now.ToString("g", CultureInfo.CurrentCulture));
+                if (made != null) File.WriteAllBytes(jpg, made);
+#else
                 using (var bmp = new System.Drawing.Bitmap(1280, 720))
                 using (var g = System.Drawing.Graphics.FromImage(bmp))
                 using (var bg = new System.Drawing.Drawing2D.LinearGradientBrush(new System.Drawing.Rectangle(0, 0, 1280, 720),
@@ -1281,6 +1298,7 @@ namespace MPFever
                     g.DrawString(server.World + "  ·  " + DateTime.Now.ToString("g", CultureInfo.CurrentCulture), small, white, 84, 390);
                     bmp.Save(jpg, System.Drawing.Imaging.ImageFormat.Jpeg);
                 }
+#endif
             }
             catch (Exception e) { Log.Dim("world picture: " + e.Message); }
         }
@@ -1292,7 +1310,7 @@ namespace MPFever
             {
                 var file = GameInstall.FindSave(server.World);
                 if (file == null) return;
-                var safe = new string(server.World.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray());
+                var safe = new string(server.World.Select(c => Shell.BadNameChars.Contains(c) ? '_' : c).ToArray());
                 var dir = Path.Combine(ServerDir, "backups", safe);
                 Directory.CreateDirectory(dir);
                 var stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
@@ -1381,7 +1399,8 @@ namespace MPFever
         {
             var t = LuaLit.Parse(joinPayload ?? "") as Dictionary<object, object>;
             var v = t != null && t.TryGetValue("v", out var vo) && vo is string vs ? vs : "";
-            if (v == Version) return null;
+            if (v == Version && Sim.Of(t) == Sim.Own) return null;
+            if (v == Version) { Log.Warn(F("Un joueur a été refusé : il a {0}.", "A player was refused: they have {0}.", Sim.Name(Sim.Of(t)))); return Sim.Denied; }
             Log.Warn(F("Un joueur avec MPFever {0} a été refusé : cette partie utilise {1}.", "A player with MPFever {0} was refused: this game runs {1}.", v == "" ? "?" : v, Version));
             return "{[\"reason\"]=\"version\",[\"v\"]=" + LuaLit.Quote(Version) + "}";
         }
@@ -1399,6 +1418,7 @@ namespace MPFever
                     if (game) return F("La partie est pleine ({0} joueurs au maximum).", "The game is full ({0} players at most).", S("max"));
                     return F("Le serveur est plein ({0} joueurs au maximum).", "The server is full ({0} players at most).", S("max"));
                 case "version": return F("L'hôte utilise MPFever {0} et vous {1} : tous les joueurs doivent installer la même version.", "The host runs MPFever {0} and you run {1}: every player needs the same version.", S("v"), Version);
+                case "sim": return Sim.Text(Sim.Of(d));
                 case "kicked":
                     if (game) return T("L'hôte vous a exclu de la partie.", "The host kicked you from the game.");
                     return T("Vous avez été exclu du serveur.", "You were kicked from the server.");
@@ -1443,7 +1463,7 @@ namespace MPFever
             "Commandes du serveur :\n  start [headless]  démarre le serveur (headless : sans affichage)\n  status            joueurs, vitesse, synchronisation, dernière sauvegarde\n  say <texte>       message dans la discussion de tous les joueurs\n  save              sauvegarde le monde maintenant\n  pause | resume    met le monde en pause ou le relance\n  speed <1|2|4>     vitesse du jeu\n  kick <joueur>     exclut un joueur (il peut revenir)\n  resync            recharge le monde du serveur chez tous les joueurs\n  restart           relit les paramètres, sauvegarde et redémarre le monde\n  stop              sauvegarde le monde et arrête le serveur (la fenêtre reste ouverte)",
             "Server commands:\n  start [headless]  starts the server (headless: without display)\n  status            players, speed, sync, last save\n  say <text>        message in every player's chat\n  save              saves the world now\n  pause | resume    pauses the world or runs it again\n  speed <1|2|4>     game speed\n  kick <player>     kicks a player (who may come back)\n  resync            reloads the server's world on every player's game\n  restart           reads the settings again, saves and restarts the world\n  stop              saves the world and stops the server (the window stays open)");
 
-        void ServerCommand(string line)
+        internal void ServerCommand(string line)
         {
             line = (line ?? "").Trim();
             if (line.Length == 0) return;
@@ -1603,7 +1623,7 @@ namespace MPFever
             {
                 if (Environment.GetEnvironmentVariable("MPFEVER_SERVERNOTEPAD") == "1")
                 {
-                    try { Process.Start("notepad.exe", "\"" + ServerConfig.DefaultPath + "\""); }
+                    try { Shell.EditText(ServerConfig.DefaultPath); }
                     catch (Exception ex) { Log.W(ex.Message); }
                     return;
                 }
@@ -1725,7 +1745,11 @@ namespace MPFever
         /// <summary>The grey hint of an empty text box (EM_SETCUEBANNER).</summary>
         static void SetCue(TextBox box, string text)
         {
+#if MPF_CROSS
+            box.Cue = text;
+#else
             try { SendMessage(box.Handle, 0x1501, (IntPtr)1, text); } catch { }
+#endif
         }
     }
 }

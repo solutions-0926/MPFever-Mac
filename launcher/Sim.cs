@@ -1,0 +1,28 @@
+using System.Collections.Generic;
+
+namespace MPFever
+{
+    /// <summary>Which games compute the same world. The Windows build of Transport Fever 3 (on Windows, or under Wine and Proton: the
+    /// same executable) is the reference and says nothing, as every MPFever before; a native Linux or macOS build, compiled with
+    /// another C++ library, adds "sim" to its "join" and "welcome". Two different ones never share a session: refused at the door,
+    /// by the host and by the player, whoever knows the field.</summary>
+    static class Sim
+    {
+        public const string Windows = "win-x64";
+#if MPF_CROSS
+        internal static string ForTest;
+        public static string Own => ForTest ?? GameRuntime.Current.Sim;
+#else
+        public static string Own => Windows;
+#endif
+        /// <summary>The field to add to a message: none for the Windows build.</summary>
+        public static string Field => Own == Windows ? "" : ",[\"sim\"]=" + LuaLit.Quote(Own);
+        public static string Of(Dictionary<object, object> t) => t != null && t.TryGetValue("sim", out var v) && v is string s && s != "" ? s : Windows;
+        public static string Denied => "{[\"reason\"]=\"sim\",[\"sim\"]=" + LuaLit.Quote(Own) + "}";
+        /// <summary>A simulation's name for the player.</summary>
+        public static string Name(string sim) => sim == Windows ? L.T("la version Windows du jeu (sous Windows, Proton ou Wine)", "the Windows version of the game (on Windows, Proton or Wine)")
+            : L.F("la version native du jeu pour {0}", "the native version of the game for {0}", sim);
+        public static string Text(string host) => L.F("L'hôte joue avec {0} et vous avec {1} : ces deux versions ne calculent pas le même monde et ne peuvent pas jouer ensemble. Sous Linux, choisissez Proton pour le jeu dans Steam (Propriétés > Compatibilité).",
+            "The host plays with {0} and you with {1}: these two do not compute the same world and cannot play together. On Linux, choose Proton for the game in Steam (Properties > Compatibility).", Name(host), Name(Own));
+    }
+}

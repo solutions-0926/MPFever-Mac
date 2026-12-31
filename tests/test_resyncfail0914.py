@@ -44,7 +44,7 @@ rf, mf, st = read("launcher", "ResyncFail.cs"), read("launcher", "MainForm.cs"),
 m = re.search(r"public static string FailedSave\(string log\)\n        \{.*?\n        \}\n", rf, re.S)
 fs = m.group(0) if m else ""
 check('int f = log.LastIndexOf(from, StringComparison.Ordinal);' in fs and 'const string from = "Loading game from file ";' in fs, "FailedSave: the LAST load of the log")
-check('if (!save.StartsWith("MPFever resync", StringComparison.Ordinal)' in fs and "save.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0" in fs, "  only a resynchronisation's copy, a name that is a file name")
+check('if (!save.StartsWith("MPFever resync", StringComparison.Ordinal)' in fs and "save.IndexOfAny(Shell.BadNameChars) >= 0" in fs, "  only a resynchronisation's copy, a name that is a file name")
 check('int w = log.IndexOf("While getting JoiningFuture:", e, StringComparison.Ordinal);\n            if (w < 0) return null;' in fs, "  and the game's error after it")
 check("DateTime? t0 = Stamp(log, f), t1 = Stamp(log, w);" in fs
       and "if (t0 == null || t1 == null || t1.Value < t0.Value || (t1.Value - t0.Value).TotalSeconds > MaxLoadSeconds) return null;" in fs
