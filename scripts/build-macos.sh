@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and tests MPFever for macOS: release/MPFever-macOS-arm64.zip or release/MPFever-macOS-x64.zip (MPFever.app).
+# Builds and tests MPFever for macOS: release/MPFever-macOS-arm64.dmg and .zip, or release/MPFever-macOS-x64.dmg and .zip
+# (MPFever.app; the disk image is for the player, the archive for MPFever's updater).
 # Nothing is put into release/ unless every step passed. See docs/BUILDING.md.
 # shellcheck source=scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -68,12 +69,12 @@ elif [ ${#NOTARY[@]} -eq 0 ]; then SIGNED="Developer ID, without Apple's check"
 else SIGNED="Developer ID, notarised by Apple"; fi
 if [ $INCOMPLETE = 1 ]; then SIGNED="none"; fi
 
-PACKAGE="MPFever-macOS-$ARCH.zip"
+PACKAGE="MPFever-macOS-$ARCH.zip" IMAGE="MPFever-macOS-$ARCH.dmg"
 BUILD="$ROOT/release/build-macos-$ARCH"
 new_dir "$BUILD"
 mkdir -p "$BUILD/out" "$OUT"
 OUT=$(cd "$OUT" && pwd)
-rm -f "${OUT:?}/$PACKAGE"
+rm -f "${OUT:?}/$PACKAGE" "${OUT:?}/$IMAGE"
 say "MPFever $VERSION for macOS $ARCH, commit $COMMIT; signature: $SIGNED"
 
 get_winhttp
@@ -119,6 +120,16 @@ if [ $INCOMPLETE = 1 ]; then
     exit 0
 fi
 
+# notarise FILE STAPLED: FILE sent to Apple, its answer attached to STAPLED
+notarise() {
+    # (notarytool ends with 0 for a refused program too: its answer is read)
+    xcrun notarytool submit "$1" "${NOTARY[@]}" --wait --timeout 60m --output-format json > "$BUILD/notary.json"
+    cat "$BUILD/notary.json"
+    python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("status") != "Accepted")' "$BUILD/notary.json" || fail "Apple did not accept $1: xcrun notarytool log <id> says why"
+    xcrun stapler staple "$2"
+    xcrun stapler validate "$2"
+}
+
 step "signature: $SIGNED"
 plutil -lint "$C/Info.plist" "$ROOT/scripts/macos/entitlements.plist"
 xattr -cr "$APP"
@@ -135,12 +146,7 @@ codesign --verify --strict --deep --verbose=2 "$APP"
 if [ ${#NOTARY[@]} -gt 0 ]; then
     step "notarisation"
     ditto -c -k --keepParent "$APP" "$BUILD/notarise.zip"
-    # (notarytool ends with 0 for a refused program too: its answer is read)
-    xcrun notarytool submit "$BUILD/notarise.zip" "${NOTARY[@]}" --wait --timeout 60m --output-format json > "$BUILD/notary.json"
-    cat "$BUILD/notary.json"
-    python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("status") != "Accepted")' "$BUILD/notary.json" || fail "Apple did not accept the program: xcrun notarytool log <id> says why"
-    xcrun stapler staple "$APP"
-    xcrun stapler validate "$APP"
+    notarise "$BUILD/notarise.zip" "$APP"
     spctl --assess --type execute --verbose=2 "$APP"
 fi
 python3 "$RELEASE_PY" pack "$APP" "$BUILD/out/$PACKAGE"
@@ -150,8 +156,42 @@ codesign --verify --strict --deep "$SMOKE/unpacked/MPFever.app"
 say "signature: intact after unpacking"
 if [ $WINDOW = 1 ]; then window "$SMOKE/unpacked/MPFever.app/Contents/MacOS/MPFever"; fi
 
+step "disk image"
+# (the window a player knows: the application, and the Applications folder to drag it to)
+new_dir "$BUILD/image"
+ditto "$APP" "$BUILD/image/MPFever.app"
+ln -s /Applications "$BUILD/image/Applications"
+cp "$C/Resources/README-MACOS.txt" "$BUILD/image/README.txt"
+DMG="$BUILD/out/$IMAGE"
+# (hdiutil says "Resource busy" now and then, when the system still looks at the new volume)
+for try in 1 2 3; do
+    if hdiutil create -quiet -ov -volname "MPFever $VERSION" -srcfolder "$BUILD/image" -fs HFS+ -format UDZO "$DMG"; then break; fi
+    [ $try -lt 3 ] || fail "hdiutil could not make the disk image"
+    sleep 5
+done
+if [ -n "$SIGN" ]; then codesign --force --timestamp --sign "$SIGN" "$DMG"; fi
+if [ ${#NOTARY[@]} -gt 0 ]; then notarise "$DMG" "$DMG"; fi
+
+step "check of the disk image"
+hdiutil verify -quiet "$DMG"
+new_dir "$BUILD/volume"; new_dir "$BUILD/installed"
+detach() { hdiutil detach -quiet "$BUILD/volume" || { sleep 3; hdiutil detach -quiet -force "$BUILD/volume"; }; }
+hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$BUILD/volume" "$DMG"
+trap detach EXIT
+[ "$(readlink "$BUILD/volume/Applications")" = /Applications ] || fail "no Applications folder in the disk image"
+# (what the player does: the application copied out of the image)
+ditto "$BUILD/volume/MPFever.app" "$BUILD/installed/MPFever.app"
+detach; trap - EXIT
+codesign --verify --strict --deep "$BUILD/installed/MPFever.app"
+diff -r "$APP" "$BUILD/installed/MPFever.app" || fail "the application in the disk image is not the one that was tested"
+mkdir -p "$BUILD/installed/home" "$BUILD/installed/data"
+got=$(HOME="$BUILD/installed/home" MPFEVER_DATADIR="$BUILD/installed/data" limit 60 "$BUILD/installed/MPFever.app/Contents/MacOS/MPFever" --version) || fail "MPFever from the disk image does not start"
+[ "$got" = "$VERSION" ] || fail "the program in the disk image says version $got"
+say "disk image: opened, MPFever.app copied out of it: signature intact, starts (--version: $got), the same files as in the archive"
+
 step "done"
-mv "$BUILD/out/$PACKAGE" "$OUT/"
+mv "$BUILD/out/$PACKAGE" "$DMG" "$OUT/"
+say "$OUT/$IMAGE"
 say "$OUT/$PACKAGE"
 say "winhttp.dll: $WINHTTP_FROM (compiler: $WINHTTP_BY)"
 say "NOT tested with the game."

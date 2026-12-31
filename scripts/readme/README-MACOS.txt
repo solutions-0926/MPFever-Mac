@@ -5,7 +5,7 @@ NOT TESTED WITH THE GAME. What was tested for this package, and what was not:
 @TESTED@
 
 INSTALLATION
-1. Move MPFever.app to the Applications folder (started from the download folder, macOS runs it from a hidden copy).
+1. Drag MPFever.app to the Applications folder (started from the disk image, it cannot update itself; started from the download folder, macOS runs it from a hidden copy).
 2. Signature of this package: @SIGNED@
    Without Apple's notarisation, macOS refuses the first start. Then: System Settings > Privacy & Security, "Open Anyway".
    Nothing else is needed: never switch off System Integrity Protection for MPFever.

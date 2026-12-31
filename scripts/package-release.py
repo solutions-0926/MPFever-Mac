@@ -36,6 +36,8 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WINDOWS, LINUX, MAC_ARM, MAC_X64 = "MPFever-Windows-x64.zip", "MPFever-Linux-x64.tar.gz", "MPFever-macOS-arm64.zip", "MPFever-macOS-x64.zip"
 PACKAGES = (WINDOWS, LINUX, MAC_ARM, MAC_X64)
+# (the same applications as disk images, for the player; the updater takes the archives. Their contents are checked on a Mac, by build-macos.sh)
+IMAGES = {MAC_ARM: "MPFever-macOS-arm64.dmg", MAC_X64: "MPFever-macOS-x64.dmg"}
 DOCS = ("README.txt", "INSTALL.txt", "ROADMAP.txt", "CHANGELOG.txt", "PRIVACY.txt", "LICENSE.txt", "NOTICE.txt")
 GLIBC_MAX = (2, 31)     # the Steam runtime's (sniper): libmpfever.so is loaded into the game
 
@@ -398,11 +400,11 @@ def collect(sources, out, allow_missing, allow_llvm):
         if not pathlib.Path(s).is_dir():
             raise Bad("no folder %s" % s)
         for p in sorted(pathlib.Path(s).rglob("*")):
-            if not p.is_file() or not re.search(r"\.(zip|deb|tar\.gz)$", p.name) or p.resolve().parent == out.resolve():
+            if not p.is_file() or not re.search(r"\.(zip|deb|dmg|tar\.gz)$", p.name) or p.resolve().parent == out.resolve():
                 continue
             if p.name.startswith("MPFever-ServerList-"):
                 continue        # (the public server list's service, for its own PC: never published with the players' archives)
-            if p.name not in others and p.name != players and p.name not in PACKAGES:
+            if p.name not in others and p.name != players and p.name not in PACKAGES + tuple(IMAGES.values()):
                 raise Bad("%s has no place in a release of version %s" % (p, v))
             if p.name in found and sha(p) != sha(found[p.name]):
                 raise Bad("two different %s: %s and %s" % (p.name, found[p.name], p))
@@ -411,7 +413,7 @@ def collect(sources, out, allow_missing, allow_llvm):
     for a, b in ((players, WINDOWS), (WINDOWS, players)):
         if a in found:
             found.setdefault(b, found[a])
-    missing = [n for n in PACKAGES + (players,) if n not in found]
+    missing = [n for n in PACKAGES + tuple(IMAGES.values()) + (players,) if n not in found]
     if missing and not allow_missing:
         raise Bad("missing: " + ", ".join(missing))
     if not found:
@@ -426,6 +428,12 @@ def collect(sources, out, allow_missing, allow_llvm):
                 print("ok    %s: %d files, winhttp.dll by %s" % (n, infos[n]["files"], infos[n]["compiler"]))
             except Bad as e:
                 bad.append(str(e))
+    for n in IMAGES.values():
+        if n in found:
+            with open(found[n], "rb") as f:
+                f.seek(max(0, found[n].stat().st_size - 512))
+                if f.read(4) != b"koly":
+                    bad.append("%s: not a disk image, or cut short" % n)
     if bad:
         raise Bad("\n".join(bad))
     if len({i["dll"] for i in infos.values()}) > 1:
@@ -449,7 +457,9 @@ def collect(sources, out, allow_missing, allow_llvm):
 def notes(v, found, infos, missing):
     log = (ROOT / "docs" / "CHANGELOG.txt").read_text(encoding="utf-8")
     m = re.search(r"^%s - [^\n]*\n(.*?)(?=^\d+\.\d+\.\d+\S* - |\Z)" % re.escape(v), log, re.M | re.S)
-    what = {WINDOWS: "Windows 10 and 11", LINUX: "Linux, x86-64 (**experimental**)", MAC_ARM: "macOS, Apple silicon (**experimental**)", MAC_X64: "macOS, Intel (**experimental**)",
+    what = {WINDOWS: "Windows 10 and 11", LINUX: "Linux, x86-64 (**experimental**)",
+            IMAGES[MAC_ARM]: "macOS, Apple silicon (**experimental**)", IMAGES[MAC_X64]: "macOS, Intel (**experimental**)",
+            MAC_ARM: "the same application, for MPFever's updater (Apple silicon)", MAC_X64: "the same application, for MPFever's updater (Intel)",
             "MPFever-%s.zip" % v: "the same file as MPFever-Windows-x64.zip, under the name MPFever's updater looks for",
             "MPFever-%s-server.zip" % v: "the dedicated server, Windows", "mpfever_%s_amd64.deb" % v: "Linux, the same program as a Debian/Ubuntu package (**experimental**)"}
     l = ["# MPFever " + v, "", "| File | For |", "|---|---|"]
