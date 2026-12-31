@@ -13,8 +13,8 @@ INSTALLATION
 
 In a terminal: /Applications/MPFever.app/Contents/MacOS/MPFever --check (what it finds), --help (the other commands).
 
-To play with players on Windows, the WINDOWS version of Transport Fever 3 is needed (CrossOver or Wine). The native
-macOS version of the game computes differently and cannot play with them.
+THE GAME: the native Mac version of Transport Fever 3, from Steam. Playing together with players on Windows is not possible
+yet; MPFever refuses it.
 
 NEEDS: macOS @MIN_MACOS@ or later (what .NET 10 supports).
 FILES: settings and logs are in ~/Library/Application Support/MPFever.

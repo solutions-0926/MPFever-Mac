@@ -98,7 +98,7 @@ else
         echo "  unpacked, then MPFever --version, --check and --selftest; the native library loaded into a stand-in program"
         echo "  (not the game)."
         if [ $WINDOW = 1 ]; then echo "  The launcher's window was opened."; else echo "  The launcher's window was not opened."; fi
-        echo "  NOT tested: the start of Transport Fever 3 (CrossOver, Wine or native), a real multiplayer session, savegames"
+        echo "  NOT tested: the start of Transport Fever 3 (native), a real multiplayer session, savegames"
         echo "  and mods in the real game."
     } > "$BUILD/tested.txt"
 fi

@@ -27,9 +27,9 @@ game's `gui/menu/main_menu.tl` gets one statement in front. `native/unix/lua_hoo
 `lua_load` is recognised by its own code (`if (!chunkname) chunkname = "?"`, what follows, and who calls it). Unless exactly one
 function is like that, nothing is touched. `native.log` and MPFever's own log say what happened (`lua_load: ...`, `main menu: ...`).
 `MPFEVER_MENUHOOK=0` turns it off. `native/tests/test_luahook.py` proves it in programs with a real Lua 5.2 (five ways of compiling);
-**in the real Mac game the menu's hook does not work yet.** With the package for Apple silicon the library is in the game and the
-game runs, but `lua_load` is not recognised: one place (`program+0x4bd4ad4`) begins like it and goes on differently, so nothing is
-touched. `tools/mac/find-lua.pl` reads what is needed to see why. (The attempt before, `mac-0.9.17-3`, was the Intel package on Apple silicon: macOS ended the
+**in the real Mac game it has not run yet.** With the package for Apple silicon the library is in the game and the game runs, but
+the build before did not recognise `lua_load`: the compiler had built `luaZ_init` and `luaH_getint` into it. That form is known now;
+on the code of build 40464, read with `tools/mac/find-lua.pl`, the finder names the right function (`0x104bd4ab0`, ten calls). (The attempt before, `mac-0.9.17-3`, was the Intel package on Apple silicon: macOS ended the
 game with exit code 134, "incompatible architecture". MPFever says so itself now and does not start the game. While looking for that
 two weaknesses were found and removed: the library had no unwind tables, and the game was given the file inside the application,
 which can carry the mark of a download.)

@@ -64,18 +64,18 @@ Players can also join a game already running, and a lost connection reconnects b
 
 ## Linux and macOS
 
-This repository adds a launcher for Linux and macOS, with the same functions as the Windows one. To play with everybody, it runs the **Windows** version of the game: only the same build computes the same world.
+This repository adds a launcher for Linux and macOS, with the same functions as the Windows one. On Linux it runs the **Windows** version of the game, to play with everybody: only the same build computes the same world.
 
 | | Package | The game |
 |---|---|---|
 | Linux (x64) | `MPFever-Linux-x64.tar.gz` | from Steam with **Proton** (the game's Properties > Compatibility; start it once from Steam first), or GOG / Epic through Heroic |
-| Mac, Apple Silicon | `MPFever-macOS-arm64.dmg` | the Windows version in CrossOver or Whisky, with the Windows Steam in the same bottle |
+| Mac, Apple Silicon | `MPFever-macOS-arm64.dmg` | the native Mac version from Steam: experimental, not with players on Windows yet |
 | Mac, Intel | `MPFever-macOS-x64.dmg` | the same |
 
 1. Linux: unpack the archive and start `MPFever`. Mac: open the `.dmg`, drag MPFever to Applications and start it there. The packages are not notarised by Apple, so macOS refuses the first start: System Settings > Privacy & Security > **Open Anyway**.
 2. `MPFever --check` in a terminal tells what was found: the game, Proton or Wine, Steam, and what is missing.
 
-The game's native Linux and Mac versions start too, but they can only play among themselves, without MPFever's engine hooks: experimental.
+The game's native Linux and Mac versions can only play among themselves, and MPFever's engine module does not hold builds there yet: experimental.
 
 **What was tested and what was not:** [docs/TEST_REPORT.md](docs/TEST_REPORT.md). No session with the real game has been played with these packages yet. Details, compatibility and limits: [docs/CROSS_PLATFORM.md](docs/CROSS_PLATFORM.md). Server without a display: [docs/LINUX-SERVER.md](docs/LINUX-SERVER.md).
 

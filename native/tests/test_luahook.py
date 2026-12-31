@@ -9,7 +9,26 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MAC = sys.platform == "darwin"
-WAYS = ["-O2", "-O3", "-Os", "-O2 -flto", "-O1"]
+INLINE = "-O2 -DINLINE"      # as in the real Mac game (build 40464): two small functions built into lua_load
+WAYS = ["-O2", "-O3", "-Os", "-O2 -flto", INLINE, "-O1"]
+LAPI = """#define lapi_c
+#define LUA_CORE
+#include "lua.h"
+#include "lobject.h"
+#include "lstate.h"
+#include "ltable.h"
+#include "lzio.h"
+static inline __attribute__((always_inline)) void z_init(lua_State* L, ZIO* z, lua_Reader reader, void* data)
+{ z->L = L; z->reader = reader; z->data = data; z->n = 0; z->p = NULL; }
+static inline __attribute__((always_inline)) const TValue* h_getint(Table* t, int key)
+{
+    if ((unsigned)(key - 1) < (unsigned)t->sizearray) return &t->array[key - 1];
+    return luaH_getint(t, key);
+}
+#define luaZ_init z_init
+#define luaH_getint h_getint
+#include "lapi.c"
+"""
 fails = []
 
 
@@ -46,7 +65,11 @@ def main():
         for i, way in enumerate(WAYS):
             exe = t / str(i) / "TransportFever3"
             exe.parent.mkdir()
-            subprocess.run([*cc, *way.split(), "-w", "-DLUA_COMPAT_ALL", "-DLUA_USE_POSIX", f"-I{src}", "-o", str(exe), str(HERE / "luahost.c"), *files, "-lm"], check=True)
+            sources = files
+            if way == INLINE:
+                (exe.parent / "lapi_inline.c").write_text(LAPI)
+                sources = [str(exe.parent / "lapi_inline.c") if Path(f).name == "lapi.c" else f for f in files]
+            subprocess.run([*cc, *way.split(), "-w", "-DLUA_COMPAT_ALL", "-DLUA_USE_POSIX", f"-I{src}", "-o", str(exe), str(HERE / "luahost.c"), *sources, "-lm"], check=True)
             plain, _ = run(exe, f"plain{i}", session=False)
             check(plain.returncode == 0 and "MPFEVER" not in plain.stdout, f"{way}: no session, nothing added", plain.stderr)
             r, log = run(exe, f"on{i}")

@@ -6,7 +6,9 @@
 // No address is written here. lua_load is known by what it does, whatever the build:
 //     cmp x3,#0 ; adrp+add (or adr) xN,"?" ; csel ..,xN,x3      if (!chunkname) chunkname = "?";
 // then either  bl ; bl ; .. mov w1,#2                  luaZ_init, luaD_protectedparser, then the globals' place in the registry
-// or, those two built into it,  ldrh ; add #1 ; strh   L->nny++, the beginning of luaD_protectedparser
+// or, luaZ_init and luaH_getint built into it (the Mac game, build 40464),
+//     bl ; cbz w0 ; .. cmp wN,#1 ; .. cmp wN,#2    luaD_protectedparser, then one upvalue?, then the array part's size
+// or, the first two built into it,  ldrh ; add #1 ; strh   L->nny++, the beginning of luaD_protectedparser
 // and by being called from at least two places. Exactly one such function: hooked. None or several: nothing is touched.
 // Its first four instructions are replaced by a jump and run from a copy; they must not depend on where they stand.
 #include "lua_hook.h"
@@ -122,6 +124,16 @@ static int Pattern(const GameImage& g, const uint32_t* t, size_t n, size_t i)
     for (size_t k = i; k < i + 64; k++) {
         if (IsBl(t[k])) calls++;
         if (t[k] == 0x52800041 && calls >= 2) return 2;                          // mov w1,#2
+    }
+    for (size_t k = i + 1; k < i + 12; k++) {
+        if (!IsBl(t[k])) continue;                                               // the first call alone counts
+        if ((t[k + 1] & 0x7e00001f) != 0x34000000) break;                        // cbz or cbnz w0
+        bool one = false;
+        for (size_t j = k + 2; j < k + 28; j++) {
+            if ((t[j] & 0xfffffc1f) == 0x7100041f) one = true;                   // cmp wN,#1
+            if (one && (t[j] & 0xfffffc1f) == 0x7100081f) return 2;              // cmp wN,#2
+        }
+        break;
     }
     for (size_t k = i - 12; k < i + 12; k++) {
         if ((t[k] & 0xffc003e0) != 0x79400000) continue;                         // ldrh wN,[x0,#nny]

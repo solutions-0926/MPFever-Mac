@@ -28471,18 +28471,31 @@
       "zh-CN": "系统没有将 MPFever 的原生库加载到游戏中：游戏在没有它的情况下运行。",
       "zh-TW": "系統沒有將 MPFever 的原生程式庫載入遊戲：遊戲在沒有它的情況下執行。"
     },
-    "This is the native version of the game. It does not compute as the Windows version does, and MPFever's native module has no checked addresses for it yet: experimental, and only with players who have the same native version. To play with Windows, choose Proton in Steam (Properties > Compatibility).": {
-      "de": "Das ist die native Version des Spiels. Sie rechnet nicht wie die Windows-Version, und das native Modul von MPFever hat für sie noch keine geprüften Adressen: experimentell und nur mit Spielern, die dieselbe native Version haben. Um mit Windows zu spielen, wähle Proton in Steam (Eigenschaften > Kompatibilität).",
-      "es": "Esta es la versión nativa del juego. No calcula como la de Windows, y el módulo nativo de MPFever aún no tiene direcciones verificadas para ella: experimental y solo con jugadores que tengan la misma versión nativa. Para jugar con Windows, elige Proton en Steam (Propiedades > Compatibilidad).",
-      "it": "Questa è la versione nativa del gioco. Non calcola come quella Windows, e il modulo nativo di MPFever non ha ancora indirizzi verificati per essa: sperimentale, e solo con giocatori che hanno la stessa versione nativa. Per giocare con Windows, scegli Proton in Steam (Proprietà > Compatibilità).",
-      "nl": "Dit is de native versie van het spel. Die rekent niet zoals de Windows-versie, en de native module van MPFever heeft er nog geen gecontroleerde adressen voor: experimenteel, en alleen met spelers met dezelfde native versie. Kies Proton in Steam (Eigenschappen > Compatibiliteit) om met Windows te spelen.",
-      "pl": "To natywna wersja gry. Nie oblicza tak jak wersja dla Windows, a moduł natywny MPFever nie ma jeszcze dla niej sprawdzonych adresów: eksperymentalne i tylko z graczami mającymi tę samą wersję natywną. Aby grać z Windows, wybierz Protona w Steam (Właściwości > Zgodność).",
-      "pt-BR": "Esta é a versão nativa do jogo. Ela não calcula como a versão Windows, e o módulo nativo do MPFever ainda não tem endereços verificados para ela: experimental e só com jogadores que tenham a mesma versão nativa. Para jogar com Windows, escolha o Proton no Steam (Propriedades > Compatibilidade).",
-      "ru": "Это нативная версия игры. Она считает не так, как версия для Windows, и у нативного модуля MPFever ещё нет проверенных адресов для неё: экспериментально и только с игроками с той же нативной версией. Для игры с Windows выберите Proton в Steam (Свойства > Совместимость).",
-      "ja": "これはネイティブ版のゲームです。Windows版とは計算が異なり、MPFeverのネイティブモジュールには検証済みのアドレスがまだありません。実験的で、同じネイティブ版のプレイヤーとのみ遊べます。Windowsと遊ぶにはSteamでProtonを選択してください（プロパティ > 互換性）。",
-      "ko": "네이티브 버전 게임입니다. Windows 버전과 계산이 다르고, MPFever 네이티브 모듈에 아직 검증된 주소가 없습니다. 실험적이며 같은 네이티브 버전을 쓰는 플레이어와만 가능합니다. Windows와 플레이하려면 Steam에서 Proton을 선택하세요(속성 > 호환성).",
-      "zh-CN": "这是游戏的原生版本。它的计算方式与 Windows 版不同，MPFever 的原生模块也还没有针对它的已验证地址：实验性，且只能与使用相同原生版本的玩家一起玩。要与 Windows 玩家一起玩，请在 Steam 中选择 Proton（属性 > 兼容性）。",
-      "zh-TW": "這是遊戲的原生版本。它的計算方式與 Windows 版不同，MPFever 的原生模組也還沒有針對它的已驗證位址：實驗性，且只能與使用相同原生版本的玩家一起玩。要與 Windows 玩家一起玩，請在 Steam 中選擇 Proton（內容 > 相容性）。"
+    "This is the native version of the game. It does not compute as the Windows version does, and MPFever's native module has no checked addresses for it yet: experimental, and only with players who have the same native version.": {
+      "de": "Das ist die native Version des Spiels. Sie rechnet nicht wie die Windows-Version, und das native Modul von MPFever hat für sie noch keine geprüften Adressen: experimentell und nur mit Spielern, die dieselbe native Version haben.",
+      "es": "Esta es la versión nativa del juego. No calcula como la de Windows, y el módulo nativo de MPFever aún no tiene direcciones verificadas para ella: experimental y solo con jugadores que tengan la misma versión nativa.",
+      "it": "Questa è la versione nativa del gioco. Non calcola come quella Windows, e il modulo nativo di MPFever non ha ancora indirizzi verificati per essa: sperimentale, e solo con giocatori che hanno la stessa versione nativa.",
+      "nl": "Dit is de native versie van het spel. Die rekent niet zoals de Windows-versie, en de native module van MPFever heeft er nog geen gecontroleerde adressen voor: experimenteel, en alleen met spelers met dezelfde native versie.",
+      "pl": "To natywna wersja gry. Nie oblicza tak jak wersja dla Windows, a moduł natywny MPFever nie ma jeszcze dla niej sprawdzonych adresów: eksperymentalne i tylko z graczami mającymi tę samą wersję natywną.",
+      "pt-BR": "Esta é a versão nativa do jogo. Ela não calcula como a versão Windows, e o módulo nativo do MPFever ainda não tem endereços verificados para ela: experimental e só com jogadores que tenham a mesma versão nativa.",
+      "ru": "Это нативная версия игры. Она считает не так, как версия для Windows, и у нативного модуля MPFever ещё нет проверенных адресов для неё: экспериментально и только с игроками с той же нативной версией.",
+      "ja": "これはネイティブ版のゲームです。Windows版とは計算が異なり、MPFeverのネイティブモジュールには検証済みのアドレスがまだありません。実験的で、同じネイティブ版のプレイヤーとのみ遊べます。",
+      "ko": "네이티브 버전 게임입니다. Windows 버전과 계산이 다르고, MPFever 네이티브 모듈에 아직 검증된 주소가 없습니다. 실험적이며 같은 네이티브 버전을 쓰는 플레이어와만 가능합니다.",
+      "zh-CN": "这是游戏的原生版本。它的计算方式与 Windows 版不同，MPFever 的原生模块也还没有针对它的已验证地址：实验性，且只能与使用相同原生版本的玩家一起玩。",
+      "zh-TW": "這是遊戲的原生版本。它的計算方式與 Windows 版不同，MPFever 的原生模組也還沒有針對它的已驗證位址：實驗性，且只能與使用相同原生版本的玩家一起玩。"
+    },
+    "To play with Windows, choose Proton in Steam (Properties > Compatibility).": {
+      "de": "Um mit Windows zu spielen, wähle Proton in Steam (Eigenschaften > Kompatibilität).",
+      "es": "Para jugar con Windows, elige Proton en Steam (Propiedades > Compatibilidad).",
+      "it": "Per giocare con Windows, scegli Proton in Steam (Proprietà > Compatibilità).",
+      "nl": "Kies Proton in Steam (Eigenschappen > Compatibiliteit) om met Windows te spelen.",
+      "pl": "Aby grać z Windows, wybierz Protona w Steam (Właściwości > Zgodność).",
+      "pt-BR": "Para jogar com Windows, escolha o Proton no Steam (Propriedades > Compatibilidade).",
+      "ru": "Для игры с Windows выберите Proton в Steam (Свойства > Совместимость).",
+      "ja": "Windowsと遊ぶにはSteamでProtonを選択してください（プロパティ > 互換性）。",
+      "ko": "Windows와 플레이하려면 Steam에서 Proton을 선택하세요(속성 > 호환성).",
+      "zh-CN": "要与 Windows 玩家一起玩，请在 Steam 中选择 Proton（属性 > 兼容性）。",
+      "zh-TW": "要與 Windows 玩家一起玩，請在 Steam 中選擇 Proton（內容 > 相容性）。"
     }
   }
 }
