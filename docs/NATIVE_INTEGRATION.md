@@ -9,7 +9,7 @@ MPFever needs code inside the game's process for what the game's Lua cannot do. 
 | Loaded by | the game's import table: it imports `WINHTTP.dll`, and its own folder comes first. Wine needs `WINEDLLOVERRIDES=winhttp=n,b`, which the launcher sets | the system's loader: `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, set by the launcher for the game only |
 | Files of the game changed | `winhttp.dll` added to its folder | none |
 | Wakes up when | `MPFEVER_DIR` is set (a session), or an invitation started the game | `MPFEVER_DIR` is set **and** the program is the game |
-| Engine hooks | yes: detours and import patches at places known per build or found by signatures | **none** |
+| Engine hooks | yes: detours and import patches at places known per build or found by signatures | **none**; one constant (Lua's hash seed) in one known Mac build |
 | Mathematics | 30 imports of `api-ms-win-crt-math` replaced | the same functions, and `sincos`, by symbol names |
 | Tells | `native.log`, `native_state.txt`, `native_fx.txt` in the session folder | `native.log` only, so the mod reports "native module: off" to the host |
 
@@ -18,7 +18,22 @@ MPFever needs code inside the game's process for what the game's Lua cannot do. 
 `mpfever_native.cpp` patches the machine code of one compiler's build of the engine: places by relative address, byte signatures,
 structure offsets, MSVC's layout of `std::` types, Windows' x64 calling convention, thread-local storage through `gs:[..]`. In an
 ELF or Mach-O build every one of these is different. Finding them needs that build, and proving them needs the running game. This
-port had neither, so it contains no address for them and no hook. The Windows game under Proton keeps all of them, unchanged.
+port had neither, so it contains no hook. The Windows game under Proton keeps all of them, unchanged.
+
+## What is known of the Mac build
+
+The branch `mac-wine-support` of this repository holds probes that ran in the real game (build 26129055, Apple Silicon, macOS
+26.3.1) and their notes, `mac/native/PORTING.md`. Taken from there:
+
+* The Mac game is a plain Mach-O program in Steam's folder, signed ad hoc, **without** Hardened Runtime and entitlements. So
+  `DYLD_INSERT_LIBRARIES` works when MPFever starts the game itself, with `SteamAppId` and `SteamGameId` set; the launcher does both.
+  Steam's launch options do not work for this on macOS.
+* Lua's string hash seed at one place: libmpfever makes it constant, as the Windows module does, after comparing the three
+  instructions there. Another build is left alone and `native.log` says so. `MPFEVER_LUASEED=0` turns it off.
+* Places of the simulation thread, of `GameState::Replicate` and of a few more functions are noted there. They are **not** used: holding
+  back, ordering and replaying commands needs `CommandList::Add` and the command's layout, which were not found.
+
+This library itself has not been loaded into the real Mac game; the facts above come from those probes.
 
 ## Unknown builds
 

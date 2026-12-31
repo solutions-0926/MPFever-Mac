@@ -4,6 +4,7 @@ Linux and macOS: libmpfever loaded by the system's loader into a program of the 
 MinGW, winhttp.dll (--winhttp <file>) loaded by the same program through its import table, as the game loads it.
 Every platform must compute the hashes of math_golden.txt: the same bits. Exit code 0: all passed (what cannot run is said)."""
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -36,13 +37,13 @@ def unix(build, runner):
     with tempfile.TemporaryDirectory(prefix="mpfever-native-") as t:
         t = Path(t)
 
-        def run(exe=game, use=lib, session=None, **more):
+        def run(exe=game, use=lib, session=None, args_=(), **more):
             env = {"PATH": os.environ.get("PATH", ""), "HOME": str(t), **more}
             env[var] = str(use)
             if session:
                 session.mkdir(exist_ok=True)
                 env["MPFEVER_DIR"] = str(session)
-            args = [str(exe)]
+            args = [str(exe), *args_]
             if runner:
                 args = runner + [x for k in (var, "MPFEVER_DIR", "MPFEVER_MATH") if k in env for x in ("-E", k + "=" + env.pop(k))] + args
             return subprocess.run(args, env=env, capture_output=True, text=True, timeout=60)
@@ -63,6 +64,12 @@ def unix(build, runner):
             check(r.stdout != plain.stdout, "  and they are not the system's own")
         r = run(session=t / "s2", MPFEVER_MATH="0")
         check(r.stdout == plain.stdout and "MPFEVER_MATH=0" in r.stderr, "MPFEVER_MATH=0: the system's mathematics", r.stderr)
+        seed = run(session=t / "s-seed", args_=["--seed"]).stdout.strip()
+        if MAC and platform.machine() == "arm64":
+            check(seed == "seed: other 0 unchanged, short 0, done 1 right, again 0", "Lua's seed: changed only where the three instructions are the known ones", seed)
+            check("Lua string hash seed: NOT fixed (not the known game build)" in log, "  another program: left alone", log)
+        else:
+            check(seed == "seed: not in this module" and "hash seed" not in log, "no place of the engine in this system's module", seed)
         other = t / "steam"
         shutil.copy2(game, other)
         r = run(exe=other, session=t / "s3")

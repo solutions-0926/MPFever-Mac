@@ -7,8 +7,8 @@
 //  * looks up the engine's places by the signatures of mpfever_sigs_unix.txt, for a build that file names as validated ONLY.
 //
 // What it does NOT do: the engine hooks of winhttp.dll (mpfever_native.cpp). Those are tied to the Windows build's code, layout
-// and calling convention; no address or signature of a native build has been validated, so none is used here and nothing in the
-// game is patched. The mod then says "native module: off" to the host (native.log without native_state.txt), as it does on
+// and calling convention, and their places are not known in a native build. One place is, in one Mac build: Lua's string hash seed
+// (platform_macos.cpp), compared byte by byte before it is changed. Nothing else in the game is patched. The mod then says "native module: off" to the host (native.log without native_state.txt), as it does on
 // Windows with an unknown build. The way to play with everybody, all hooks in place, is the Windows game under Proton or Wine.
 #include "platform.h"
 #include <ctype.h>
@@ -161,6 +161,7 @@ __attribute__((constructor)) static void Start()
     Line(m);
     snprintf(m, sizeof(m), MathOn() ? "mathematics: MPFever's own, %d function names" : "mathematics: the system's (MPFEVER_MATH=0), %d function names passed on", g_mathNames);
     Line(m);
+    PlatformPlaces(g, Line);
     Signatures(g);
 }
 

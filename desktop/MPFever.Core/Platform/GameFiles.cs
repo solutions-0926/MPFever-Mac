@@ -66,6 +66,9 @@ namespace MPFever
                         var exe = !Directory.Exists(macos) ? null : Directory.GetFiles(macos).Where(IsMachO).OrderByDescending(Named).FirstOrDefault();
                         if (exe != null) { build = GameBuild.Mac; return exe; }
                     }
+                    // Steam's Mac copy (build 26129055): the program itself lies in the game's folder, without a bundle
+                    var plain = Directory.GetFiles(dir).Where(f => Named(f) && IsMachO(f)).OrderBy(f => f.Length).FirstOrDefault();
+                    if (plain != null) { build = GameBuild.Mac; return plain; }
                     return null;
                 }
                 var elf = Directory.GetFiles(dir).Where(f => Named(f) && IsElf(f)).OrderBy(f => f.Length).FirstOrDefault();

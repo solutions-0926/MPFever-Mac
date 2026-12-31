@@ -106,7 +106,7 @@ def wiring():
           and 'GetEnvironmentVariable("MPFEVER_OLDCOPIESOUT") == "0" || !InsideGame(baseDir, gameDir)) return here;' in mc
           and "Environment.SpecialFolder.LocalApplicationData" in mc)
     check("the copies are moved there (OfferStaleMods)",
-          "ModCopies.MoveAside(c, ModCopies.OldCopiesDir(AppDomain.CurrentDomain.BaseDirectory, gameDir));" in mc
+          "ModCopies.MoveAside(c, ModCopies.OldCopiesDir(Shell.ProgramDir, gameDir));" in mc
           and 'Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "old-mod-copies")' not in mc)
     check("said once at the start, in both languages (FindStaleMods)",
           "MPFever est installé dans le dossier du jeu" in mc and "MPFever is installed inside the game's folder" in mc)
