@@ -1,5 +1,5 @@
 // macOS: the program's Mach-O image as dyld has it, and the one place of the engine known in a Mac build (PlatformPlaces).
-#include "platform.h"
+#include "lua_hook.h"
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
@@ -26,8 +26,15 @@ bool PlatformGameImage(GameImage* g)
     g->text = getsectiondata(h, "__TEXT", "__text", &size);
     g->textSize = g->text ? size : 0;
     const uint8_t* at = (const uint8_t*)(h + 1);
+    uint64_t from = 0, to = 0;
     for (uint32_t i = 0; i < h->ncmds; i++) {
         const struct load_command* c = (const struct load_command*)at;
+        if (c->cmd == LC_SEGMENT_64) {
+            const struct segment_command_64* s = (const struct segment_command_64*)at;
+            // (the image's own addresses begin at __TEXT, which is where the header lies)
+            if (!strcmp(s->segname, "__TEXT")) from = s->vmaddr;
+            if (s->vmaddr + s->vmsize > to) to = s->vmaddr + s->vmsize;
+        }
         if (c->cmd == LC_UUID) {
             static const char hex[] = "0123456789abcdef";
             const uint8_t* u = ((const struct uuid_command*)c)->uuid;
@@ -35,7 +42,19 @@ bool PlatformGameImage(GameImage* g)
         }
         at += c->cmdsize;
     }
+    g->size = (size_t)(to - from);
     return g->textSize != 0;
+}
+
+int PlatformPatch(void* at, const uint32_t* words, size_t count)
+{
+    uintptr_t page = (uintptr_t)getpagesize(), from = (uintptr_t)at & ~(page - 1), to = ((uintptr_t)at + count * 4 + page - 1) & ~(page - 1);
+    int r = mach_vm_protect(mach_task_self(), from, to - from, 0, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+    if (r) return r;
+    memcpy(at, words, count * 4);
+    r = mach_vm_protect(mach_task_self(), from, to - from, 0, VM_PROT_READ | VM_PROT_EXECUTE);
+    sys_icache_invalidate(at, count * 4);
+    return r;
 }
 
 const char* PlatformName()

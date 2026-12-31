@@ -9,7 +9,7 @@ MPFever needs code inside the game's process for what the game's Lua cannot do. 
 | Loaded by | the game's import table: it imports `WINHTTP.dll`, and its own folder comes first. Wine needs `WINEDLLOVERRIDES=winhttp=n,b`, which the launcher sets | the system's loader: `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, set by the launcher for the game only |
 | Files of the game changed | `winhttp.dll` added to its folder | none |
 | Wakes up when | `MPFEVER_DIR` is set (a session), or an invitation started the game | `MPFEVER_DIR` is set **and** the program is the game |
-| Engine hooks | yes: detours and import patches at places known per build or found by signatures | **none**; one constant (Lua's hash seed) in one known Mac build |
+| Engine hooks | yes: detours and import patches at places known per build or found by signatures | one, in ARM64 builds: `lua_load`, for the multiplayer page in the menu (`lua_hook.cpp`); and one constant (Lua's hash seed) in one known Mac build |
 | Mathematics | 30 imports of `api-ms-win-crt-math` replaced | the same functions, and `sincos`, by symbol names |
 | Tells | `native.log`, `native_state.txt`, `native_fx.txt` in the session folder | `native.log` only, so the mod reports "native module: off" to the host |
 
@@ -18,7 +18,16 @@ MPFever needs code inside the game's process for what the game's Lua cannot do. 
 `mpfever_native.cpp` patches the machine code of one compiler's build of the engine: places by relative address, byte signatures,
 structure offsets, MSVC's layout of `std::` types, Windows' x64 calling convention, thread-local storage through `gs:[..]`. In an
 ELF or Mach-O build every one of these is different. Finding them needs that build, and proving them needs the running game. This
-port had neither, so it contains no hook. The Windows game under Proton keeps all of them, unchanged.
+port had neither when it was written, so it contains one hook only, which needs no address (next section). The Windows game under Proton keeps all of them, unchanged.
+
+## The multiplayer page in the menu
+
+The main menu runs in a Lua state no mod reaches, so on every system the native module puts it there: it wraps `lua_load`, and the
+game's `gui/menu/main_menu.tl` gets one statement in front. `native/unix/lua_hook.cpp` does it in ARM64 builds. It has no address:
+`lua_load` is recognised by its own code (`if (!chunkname) chunkname = "?"`, what follows, and who calls it). Unless exactly one
+function is like that, nothing is touched. `native.log` and MPFever's own log say what happened (`lua_load: ...`, `main menu: ...`).
+`MPFEVER_MENUHOOK=0` turns it off. `native/tests/test_luahook.py` proves it in programs with a real Lua 5.2 (five ways of compiling);
+**in the real Mac game it has not run yet.**
 
 ## What is known of the Mac build
 

@@ -6,6 +6,7 @@
   - every JSON file of the repository parses (lang.json, mod.json, _content.json, modinfo.json);
   - every Python file of the repository compiles;
   - no merge conflict marker left in a text file;
+  - the native Mac module puts the same statements before the game's menus as winhttp.dll;
   - the texts of the code and the mod are valid UTF-8.
 
 Needs lupa (pip install lupa). Run: python tests/check_repo.py (exit code 1 when anything is wrong)
@@ -117,9 +118,17 @@ def text_files(files):
     check(not markers, "no merge conflict marker" + (f": {markers}" if markers else ""))
 
 
+def menu_statements():
+    sources = [(ROOT / "native" / p).read_text(encoding="utf-8") for p in ("mpfever_native.cpp", "unix/lua_hook.cpp")]
+    for name in ("MENU_PREFIX", "PAUSE_PREFIX", "EARLY_PREFIX", "EARLY_SUFFIX"):
+        a, b = (re.findall(r"static const char " + name + r"\[\] = (.*);", s) for s in sources)
+        check(len(a) == 1 and a == b, name + ": the same in both native modules")
+
+
 def main():
     files = tracked()
     versions()
+    menu_statements()
     lua_files(files)
     json_files(files)
     mod_content(files)

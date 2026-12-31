@@ -1,12 +1,14 @@
-// Linux: the program's ELF headers as the loader has them (dl_iterate_phdr). Nothing is written to the game's memory.
+// Linux: the program's ELF headers as the loader has them (dl_iterate_phdr).
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-#include "platform.h"
+#include "lua_hook.h"
 #include <dlfcn.h>
 #include <elf.h>
 #include <link.h>
+#include <errno.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #if defined(__x86_64__)
@@ -23,6 +25,7 @@ static int First(struct dl_phdr_info* info, size_t, void* arg)
         const ElfW(Phdr)& p = info->dlpi_phdr[i];
         const uint8_t* at = (const uint8_t*)(info->dlpi_addr + p.p_vaddr);
         if (p.p_type == PT_LOAD && (p.p_flags & PF_X) && (p.p_flags & PF_R) && p.p_memsz > g->textSize) { g->text = at; g->textSize = p.p_memsz; }
+        if (p.p_type == PT_LOAD && p.p_vaddr + p.p_memsz > g->size) g->size = p.p_vaddr + p.p_memsz;
         if (p.p_type != PT_NOTE) continue;
         for (size_t o = 0; o + sizeof(ElfW(Nhdr)) <= p.p_memsz;) {
             const ElfW(Nhdr)* n = (const ElfW(Nhdr)*)(at + o);
@@ -47,6 +50,16 @@ bool PlatformGameImage(GameImage* g)
     g->path[n] = 0;
     dl_iterate_phdr(First, g);
     return g->textSize != 0;
+}
+
+int PlatformPatch(void* at, const uint32_t* words, size_t count)
+{
+    uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE), from = (uintptr_t)at & ~(page - 1), to = ((uintptr_t)at + count * 4 + page - 1) & ~(page - 1);
+    if (mprotect((void*)from, to - from, PROT_READ | PROT_WRITE)) return errno;
+    memcpy(at, words, count * 4);
+    int r = mprotect((void*)from, to - from, PROT_READ | PROT_EXEC) ? errno : 0;
+    __builtin___clear_cache((char*)at, (char*)at + count * 4);
+    return r;
 }
 
 const char* PlatformName()

@@ -49,6 +49,8 @@ end. A script stands in for the game; the Windows launcher is the real `MPFever.
 | `libmpfever.so` x86-64: loading, sleep outside a session, unknown build, signatures, mathematics | PASS |
 | `libmpfever.so` ARM64 (qemu) | PASS |
 | `libmpfever.dylib` ARM64 and x86-64, on Macs: the same, and Lua's seed on memory laid out as the game's | PASS |
+| The menu's hook (`lua_load`) in programs with a real Lua 5.2, ARM64 under qemu, five ways of compiling | PASS |
+| The menu's hook in the real Mac game | NOT TESTED |
 | `winhttp.dll` under Wine in a stand-in: loaded, passes calls on, mathematics | PASS |
 | Same bits of 31 mathematical functions, 60,000 inputs each: PE x64, ELF x64, ELF ARM64, Mach-O | PASS |
 | Relay's self-test (178 checks): Linux, Windows; Docker image built | PASS |
