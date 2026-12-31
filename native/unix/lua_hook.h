@@ -9,5 +9,7 @@ void FixLuaSeed(const GameImage& g, void (*say)(const char*));
 void FixEngine(const GameImage& g, void (*say)(const char*));
 // Called by FixEngine for the build known: the numbers the game's seeds give, as the Windows game's library makes them (engine_draws.cpp).
 void FixDraws(const GameImage& g, void (*say)(const char*));
+// The game's scripts one after the other, as the Windows module has them (script_pool.cpp).
+void FixScriptPool(const GameImage& g, void (*say)(const char*), void (*sayLater)(const char*));
 // Writes code over code: 0 done, else the system's error (platform_*.cpp)
 int PlatformPatch(void* at, const uint32_t* words, size_t count);

@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <thread>
 #endif
 typedef unsigned long long u64;
 #if defined(_WIN32)
@@ -82,6 +83,20 @@ static void Begin(const char* n) { h = 14695981039346656037ULL; seed = 881726454
 static void End(const char* n) { printf("%-7s %016llx\n", n, h); }
 enum { N = 60000 };
 
+#if defined(__APPLE__)
+// the engine's question for its scripts' pool, and another one that must get the processor's own number (script_pool.cpp)
+__attribute__((noinline)) static unsigned Pool(unsigned* a, unsigned* b)
+{
+    unsigned n = std::thread::hardware_concurrency();
+    *a = n;
+    if ((int)n > 7) return 0;
+    n = std::thread::hardware_concurrency();
+    *b = n;
+    return n / 2 ? n / 2 : 1;
+}
+__attribute__((noinline)) static unsigned All() { return std::thread::hardware_concurrency(); }
+#endif
+
 int main(int argc, char** argv)
 {
 #define R(n) { double (*volatile f)(double) = n; Begin(#n); for (int i = 0; i < N; i++) Eat(f(In(i))); End(#n); }
@@ -109,6 +124,10 @@ int main(int argc, char** argv)
 #else
     const char* (*st)() = (const char* (*)())dlsym(RTLD_DEFAULT, "mpfever_status");
     fprintf(stderr, "%s", st ? st() : "libmpfever is not loaded\n");
+#if defined(__APPLE__)
+    unsigned a = 0, b = 0, n = Pool(&a, &b);
+    fprintf(stderr, "threads: scripts %u %u %u, others %s\n", a, b, n, All() == (unsigned)sysconf(_SC_NPROCESSORS_ONLN) ? "all" : "FEWER");
+#endif
     if (argc > 1 && !strcmp(argv[1], "--wait")) usleep(1500000);
 #endif
     return 0;

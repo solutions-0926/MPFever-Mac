@@ -99,6 +99,14 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     buildings and arriving, the animals in one piece. Not on the Mac: tick epochs
     (`1025918b0`, taken for the place, only names them for Lua). `MPFEVER_NOORDER=1` (on every game) turns the orders and seeds off, `MPFEVER_NOTOWNFIELD=1` the
     field, `MPFEVER_NOANIMALSERIAL=1` the animals.
+  - **The game's scripts one after the other** (`script_pool.cpp`, Windows `PatchScriptPool`). The drift files of the first long session
+    with a Mac host (2026-12-31) show it: at check 3 the Windows game had run every script in two Lua states that take the steps in
+    turn, the Mac game had spread one step over up to five of twelve states, in an order of its own; the trees were planted in other
+    steps, and town ratings were stored unrounded by states MPFever's draws had not reached yet. The engine gives the scripts a pool
+    of their own with fewer than 8 threads: its two questions for the number of threads (`std::thread::hardware_concurrency`, replaced by
+    dyld's interposing) are answered with 2, every other caller gets the processor's number. The place is known by what it does with
+    the answer; native.log says "game scripts one after the other" when the game has asked. `MPFEVER_SCRIPTPOOL=0`: off.
+    NOT yet seen in the game: only with stand-ins.
   - **The random numbers themselves.** Both games have the same generator (`minstd_rand`: x * 48271 modulo 2^31-1), but the Windows
     game makes its draws with Microsoft's library, the Mac game with Apple's: a `float` is `(r/127) * 2^-24`, with every `r` above
     `0x7effffff` drawn again, not `r * 2^-31`; a `double` is two numbers divided by 511; a number of a range is a product's upper bits;

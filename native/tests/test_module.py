@@ -61,6 +61,11 @@ def unix(build, runner):
         check(not (s / "native_state.txt").exists() and not (s / "native_fx.txt").exists(), "no claim of engine hooks (native_state.txt, native_fx.txt)")
         check(not same(r.stdout), "MPFever's mathematics: the bits every platform must have", same(r.stdout)[:3])
         check(r.stdout != plain.stdout, "  and they are not the system's own")
+        if MAC and platform.machine() == "arm64":
+            late = (s / "native.log").read_text()
+            check("threads: scripts 2 2 1, others all" in r.stderr and "game scripts one after the other" in r.stderr + late, "the scripts' pool: one thread; every other pool as before", r.stderr[-900:])
+            off = run(session=t / "s2b", MPFEVER_SCRIPTPOOL="0").stderr
+            check("threads: scripts 2 2 1" not in off or os.cpu_count() == 2, "  MPFEVER_SCRIPTPOOL=0: as the game asks", off[-400:])
         r = run(session=t / "s2", MPFEVER_MATH="0")
         check(r.stdout == plain.stdout and "MPFEVER_MATH=0" in r.stderr, "MPFEVER_MATH=0: the system's mathematics", r.stderr)
         if platform.machine() in ("arm64", "aarch64") or runner:

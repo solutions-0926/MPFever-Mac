@@ -173,6 +173,7 @@ __attribute__((constructor)) static void Start()
     Line(m);
     FixLuaSeed(g, Line);
     FixEngine(g, Line);
+    FixScriptPool(g, Line, Write);
     InstallLuaHook(g, Line, Write);
     Signatures(g);
     StartSteam(SessionDir(), Write);

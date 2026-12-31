@@ -15,7 +15,8 @@ use strict; use warnings; no warnings 'portable';
 my $home = $ENV{HOME} || '.';
 my $draws = @ARGV && $ARGV[0] =~ /^(?:draws|rest)$/ ? shift @ARGV : ''; my $rest = $draws eq 'rest';
 my @DRAWS = (0x100790770, 0x100d209d4, 0x1025918b0, 0x1025f188c, 0x103a9d284, 0x103a96d64, 0x100cb3300, 0x100cdb474, 0x100a2b23c, 0x100d7c140, 0x100c2d1f0, 0x100c11120, 0x1000663a4, 0x100066260);
-@DRAWS = (0x103ace86c, 0x103acef9c, 0x1006aa428, 0x100accb88, 0x100c4a22c, 0x1013aa234, 0x100dd9128) if $rest;   # street_util, who uses TickEpoch, the vehicles at a stop
+@DRAWS = (0x103ace86c, 0x103acef9c, 0x1006aa428, 0x100accb88, 0x100c4a22c, 0x1013aa234, 0x100dd9128,
+    0x100cc68ec, 0x100cc809c, 0x100cc877c, 0x100cc8b78, 0x100cc90e0, 0x100cc92d0, 0x100ccbbc0) if $rest;   # street_util, who uses TickEpoch, the vehicles at a stop, GameScriptSystem
 my $SHUFFLE = 0x100790770;
 my $game = $ARGV[0] || "$home/Library/Application Support/Steam/steamapps/common/Transport Fever 3/TransportFever3";
 my $out  = $ARGV[1] || "$home/Desktop/mpfever-" . ($draws || 'engine') . ".txt";
