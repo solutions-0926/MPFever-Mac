@@ -125,8 +125,8 @@ namespace MPFever
                 case "schinese": case "chinese": case "cn": case "zh": return "zh-CN";
                 case "tchinese": case "tw": return "zh-TW";
             }
-            if (s.StartsWith("zh", StringComparison.Ordinal)) return s.Contains("tw") || s.Contains("hk") || s.Contains("mo") || s.Contains("hant") ? "zh-TW" : "zh-CN";
-            if (s.StartsWith("pt", StringComparison.Ordinal)) return "pt-BR";
+            if (s.StartsWith("zh")) return s.Contains("tw") || s.Contains("hk") || s.Contains("mo") || s.Contains("hant") ? "zh-TW" : "zh-CN";
+            if (s.StartsWith("pt")) return "pt-BR";
             var two = s.Length >= 2 ? s.Substring(0, 2) : s;
             return All.Any(l => l.Code == two) && (s.Length == 2 || s[2] == '-') ? two : null;
         }
@@ -2510,7 +2510,7 @@ namespace MPFever
                 var s = raw.Trim();
                 string host = s;
                 int port = defaultPort;
-                if (s.StartsWith("[", StringComparison.Ordinal))
+                if (s.StartsWith("["))
                 {
                     int close = s.IndexOf(']');
                     if (close < 0) { host = s.Trim('['); }
@@ -2518,7 +2518,7 @@ namespace MPFever
                     {
                         host = s.Substring(1, close - 1);
                         var rest = s.Substring(close + 1);
-                        if (rest.StartsWith(":", StringComparison.Ordinal) && int.TryParse(rest.Substring(1), out int p)) port = p;
+                        if (rest.StartsWith(":") && int.TryParse(rest.Substring(1), out int p)) port = p;
                     }
                 }
                 else if (s.Count(ch => ch == ':') == 1)
@@ -2937,7 +2937,7 @@ namespace MPFever
             foreach (var line in File.ReadAllLines(vdf))
             {
                 var t = line.Trim();
-                if (!t.StartsWith("\"path\"", StringComparison.Ordinal)) continue;
+                if (!t.StartsWith("\"path\"")) continue;
                 var parts = t.Split('"');
                 if (parts.Length >= 4) yield return parts[3].Replace(@"\\", @"\");
             }
