@@ -207,6 +207,9 @@ namespace MPFever
         public void Apply(ProcessStartInfo psi, string sessionDir)
         {
             if (Kind == "" || Program == null) throw new InvalidOperationException(Problem ?? L.T("Transport Fever 3 introuvable.", "Transport Fever 3 not found."));
+            // (macOS ends a program that is told to load a library of the other processor: exit code 134, not a word to the player)
+            if (Build == GameBuild.Mac && NativeLibrary.WrongProcessor(NativeLibrary.File_, Exe))
+                throw new InvalidOperationException(L.T("Ce MPFever est le paquet pour les Mac à processeur Intel, et votre jeu est celui pour Apple silicon : ils ne peuvent pas fonctionner ensemble. Installez MPFever-macOS-arm64.dmg à la place ; il remplace celui-ci.", "This MPFever is the package for Macs with an Intel processor, and your game is the one for Apple silicon: they cannot work together. Install MPFever-macOS-arm64.dmg instead; it replaces this one."));
             var args = Split(psi.Arguments);
             psi.Arguments = "";
             psi.FileName = Program;
@@ -336,6 +339,8 @@ namespace MPFever
     {
         public static string File_ => Path.Combine(Shell.ProgramDir, "native", Shell.IsMac ? "libmpfever.dylib" : "libmpfever.so");
         public static string Status = "";
+        /// <summary>The Intel package on a Mac with Apple silicon: it runs there, translated, but its library cannot go into the game.</summary>
+        internal static bool WrongProcessor(string library, string game) => File.Exists(library) && GameFiles.ArchOf(library) == "x64" && GameFiles.ArchOf(game) == "arm64";
         public static void Preload(StringDictionary env, string sessionDir)
         {
             if (!File.Exists(File_)) { Status = "missing"; Log.Warn("Native library missing: " + File_); return; }

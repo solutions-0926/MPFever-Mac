@@ -459,6 +459,9 @@ namespace MPFever.Tests
             Check(rt.Kind == "crossover" && rt.Before.SequenceEqual(new[] { "--bottle", "Heroic" }), "Heroic with CrossOver: its bottle");
             var env = new System.Collections.Specialized.StringDictionary();
             Check(NativeLibrary.File_.EndsWith("libmpfever.dylib", StringComparison.Ordinal), "the library for macOS");
+            byte[] Of(byte cpu) { var h = new byte[32]; new byte[] { 0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1 }.CopyTo(h, 0); h[4] = cpu; return h; }
+            string intel = Put(Path.Combine(tmp, "cpu", "intel"), Of(7)), arm = Put(Path.Combine(tmp, "cpu", "arm"), Of(12));
+            Check(NativeLibrary.WrongProcessor(intel, arm) && !NativeLibrary.WrongProcessor(arm, arm) && !NativeLibrary.WrongProcessor(intel, intel), "  the Intel package and the game for Apple silicon: told, not started");
             var mine = Put(Path.Combine(tmp, "app of mine", "libmpfever.dylib"), "code");
             string Xattr(params string[] args) { using var x = Process.Start(new ProcessStartInfo("/usr/bin/xattr", args) { RedirectStandardOutput = true }); var o = x.StandardOutput.ReadToEnd(); x.WaitForExit(); return o; }
             if (OperatingSystem.IsMacOS()) Xattr("-w", "com.apple.quarantine", "0083;00000000;Safari;", mine);

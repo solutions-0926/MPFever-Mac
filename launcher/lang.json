@@ -1015,6 +1015,19 @@
       "zh-CN": "错误： ",
       "zh-TW": "錯誤： "
     },
+    "This MPFever is the package for Macs with an Intel processor, and your game is the one for Apple silicon: they cannot work together. Install MPFever-macOS-arm64.dmg instead; it replaces this one.": {
+      "de": "Dieses MPFever ist das Paket für Macs mit Intel-Prozessor, dein Spiel ist aber das für Apple-Prozessoren (M1 oder neuer): Das passt nicht zusammen. Installiere stattdessen MPFever-macOS-arm64.dmg; es ersetzt dieses hier.",
+      "es": "Este MPFever es el paquete para Mac con procesador Intel y tu juego es el de Apple silicon: no pueden funcionar juntos. Instala MPFever-macOS-arm64.dmg en su lugar; sustituye a este.",
+      "it": "Questo MPFever è il pacchetto per Mac con processore Intel, mentre il tuo gioco è quello per Apple silicon: non possono funzionare insieme. Installa invece MPFever-macOS-arm64.dmg; sostituisce questo.",
+      "nl": "Deze MPFever is het pakket voor Macs met een Intel-processor en je spel is dat voor Apple silicon: ze werken niet samen. Installeer in plaats daarvan MPFever-macOS-arm64.dmg; dat vervangt deze.",
+      "pl": "Ten MPFever to pakiet dla komputerów Mac z procesorem Intel, a twoja gra jest w wersji dla Apple silicon: nie mogą działać razem. Zainstaluj zamiast niego MPFever-macOS-arm64.dmg; zastąpi ten pakiet.",
+      "pt-BR": "Este MPFever é o pacote para Macs com processador Intel e o seu jogo é o de Apple silicon: eles não funcionam juntos. Instale o MPFever-macOS-arm64.dmg no lugar; ele substitui este.",
+      "ru": "Этот MPFever — пакет для Mac с процессором Intel, а ваша игра — для Apple silicon: вместе они не работают. Установите вместо него MPFever-macOS-arm64.dmg; он заменит этот.",
+      "ja": "この MPFever は Intel プロセッサ搭載 Mac 用のパッケージですが、ゲームは Apple シリコン用です。一緒には動作しません。代わりに MPFever-macOS-arm64.dmg をインストールしてください(これと置き換わります)。",
+      "ko": "이 MPFever는 Intel 프로세서 Mac용 패키지이고 게임은 Apple 실리콘용이라 함께 작동할 수 없습니다. 대신 MPFever-macOS-arm64.dmg를 설치하세요. 이 패키지를 대체합니다.",
+      "zh-CN": "此 MPFever 是适用于 Intel 处理器 Mac 的安装包,而您的游戏是 Apple 芯片版本:两者无法一起工作。请改为安装 MPFever-macOS-arm64.dmg,它会替换当前版本。",
+      "zh-TW": "此 MPFever 是適用於 Intel 處理器 Mac 的安裝包,而您的遊戲是 Apple 晶片版本:兩者無法一起運作。請改為安裝 MPFever-macOS-arm64.dmg,它會取代目前的版本。"
+    },
     "Transport Fever 3 not found.": {
       "de": "Transport Fever 3 nicht gefunden.",
       "es": "Transport Fever 3 no encontrado.",
