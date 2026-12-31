@@ -16,8 +16,8 @@ namespace MPFever.App
   MPFever                        the launcher
   MPFever --steam %command%      the game's launch option in Steam (Properties > General): Steam gives MPFever the game's command
   MPFever --join <address>       joins at once
-  MPFever --server [--config server.json] [--nogui] [--start headless|display]
-                                 the dedicated server (docs/CROSS_PLATFORM.md)
+  MPFever --server [--config server.json] [--nogui] [--start headless|display|no]
+                                 the dedicated server (docs/LINUX-SERVER.md)
   MPFever --check                what MPFever finds on this computer (game, Steam, Proton, native library), then ends
   MPFever --selftest             the launcher's own tests, without the game
   MPFever --version

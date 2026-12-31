@@ -1,0 +1,53 @@
+# The dedicated server of MPFever as a service (docs/LINUX-SERVER.md). Copy to /etc/systemd/system/, then: systemctl daemon-reload
+[Unit]
+Description=MPFever dedicated server (Transport Fever 3)
+Documentation=https://github.com/dkdknight/MPFever
+Wants=network-online.target
+After=network-online.target
+# five failures in ten minutes: systemd gives up
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=mpfever
+Group=mpfever
+WorkingDirectory=~
+ExecStart=/opt/mpfever/MPFever --server --config /etc/mpfever/server.json --nogui
+Environment=MPFEVER_DATADIR=/var/lib/mpfever
+# one file per console command (docs/LINUX-SERVER.md, "Console")
+Environment=MPFEVER_CMDDIR=/var/lib/mpfever/cmd
+# MPFEVER_SERVER_PASSWORD=... (mode 0600, owner root)
+EnvironmentFile=-/etc/mpfever/server.env
+ExecStartPre=/bin/mkdir -p /var/lib/mpfever/cmd
+StateDirectory=mpfever
+StateDirectoryMode=0750
+
+# SIGTERM to MPFever alone: it saves the world, then closes the game, Wine and Xvfb. With the default (control-group) systemd
+# would stop the game in the same second, before the save
+KillSignal=SIGTERM
+KillMode=mixed
+# the save (a few minutes for a large world), plus shutdownWarning
+TimeoutStopSec=600
+Restart=on-failure
+RestartSec=30
+# settings, the game, Wine or Xvfb missing: starting again changes nothing
+RestartPreventExitStatus=2 3 4 5
+
+# The game needs about 12 GB of memory
+#MemoryMax=16G
+LimitNOFILE=524288
+
+# Hardening that leaves Wine and Proton working. Proton's container (bubblewrap) needs user namespaces and a /proc it can mount:
+# no RestrictNamespaces, ProtectProc, ProtectKernelTunables, SystemCallFilter. The game's code is generated and patched in memory:
+# no MemoryDenyWriteExecute. The graphics card is used when there is one: no PrivateDevices. The game may be in a home folder: no
+# ProtectHome (add ProtectHome=yes when it is not).
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

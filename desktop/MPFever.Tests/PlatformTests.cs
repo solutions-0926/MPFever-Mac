@@ -399,7 +399,7 @@ namespace MPFever.Tests
             var env = new System.Collections.Specialized.StringDictionary { ["LD_PRELOAD"] = "/overlay.so" };
             bool made = !File.Exists(NativeLibrary.File_);
             if (made) Put(NativeLibrary.File_, "x");
-            NativeLibrary.Preload(env);
+            NativeLibrary.Preload(env, Dir(home, "sess"));
             if (made) File.Delete(NativeLibrary.File_);
             Is(env["LD_PRELOAD"], "/overlay.so:" + NativeLibrary.File_, "  LD_PRELOAD: MPFever's library after the player's");
             if (made) Put(NativeLibrary.File_, "x");

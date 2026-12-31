@@ -64,6 +64,33 @@ jobs:
     with:
       windows_artifact: MPFever-${{ github.sha }}
 
+  # The launcher of Linux and the Windows one (built for the .NET Framework, run by Mono) with each other: files, checksums, the join
+  # and a whole session in both directions, a script in place of the game (tests/test_cross_*.py say what that proves).
+  crossplay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Mono, a screen
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mono-complete xvfb
+
+      - name: The two launchers with each other
+        run: |
+          set -o pipefail
+          python3 tests/test_cross_launcher.py 2>&1 | tee test.log
+          python3 tests/test_cross_session.py 2>&1 | tee -a test.log
+
+      - name: Why it failed
+        if: failure()
+        run: |
+          text=$({ grep -E '^FAIL|error' test.log | head -n 30; echo '--- end of the log ---'; tail -n 40 test.log; } | sed -e 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
+          echo "::error title=The two launchers::$text"
+
   # The relay (relay/, docs/RELAY.md), NOT the dedicated server (that one is MPFever.exe --server, built above with the
   # launcher): no game in it. Built with a warning as an error, its self-test (real clients, no game) and the self-contained linux-x64
   # binary; the Windows one is the next job.

@@ -48,6 +48,10 @@ namespace MPFever
                 var game = Path.GetDirectoryName(Put(c + "Lib/steamapps/common/Transport Fever 3/TransportFever3.exe"));
                 C(Bottles.GameDirs(home).Distinct().SequenceEqual(new[] { game }), "Mac: the Windows game in a second library of a bottle's Steam");
                 C(Bottles.SteamOf(null, home) == steam && Bottles.SteamOf(game, home) == steam, "  that bottle's Steam: its savegames and account");
+                var lib = Put("My Games/native/libmpfever.so"); Put("My Games/native/mpfever_sigs_unix.txt"); Put("session/x");
+                var used = NativeLibrary.Loadable(lib, Path.Combine(home, "session"));
+                C(Shell.IsMac ? used == lib : used == Path.Combine(home, "session", "libmpfever.so") && File.Exists(used) && File.Exists(Path.Combine(home, "session", "mpfever_sigs_unix.txt")),
+                    "the native library in a folder with a space: loadable");
                 var env = new Dictionary<string, string>();
                 Bottles.Variables(env, GameRuntime.PrefixAround(game));
                 C(env.TryGetValue("WINEMSYNC", out var m) && m == "1", "  Whisky's variables");
