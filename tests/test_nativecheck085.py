@@ -43,13 +43,17 @@ w = mc[mc.index("void WarnNative(string who, string payload)"):]
 w = w[:w.index("\n        }\n")]
 check("  said in the log and the chat, once per player", "HostChat(\"msg\", \"MPFever\", text)" in w and "nativeWarned.Add" in w)
 check("  switch MPFEVER_NATIVECHECK=0", 'GetEnvironmentVariable("MPFEVER_NATIVECHECK") == "0"' in w)
-p = mc[mc.index("internal static string NativeProblem(string who, string payload)"):]
+p = mc[mc.index("internal static string NativeProblem(string who, string payload, bool native = false)"):]
 p = p[:p.index("\n        }\n")]
 check("  only for 'off' or 'none' (a hello without nat, an older mod: nothing)", 'if (nat != "off" && nat != "none") return null;' in p)
 en = "MPFever's native module does not run on {0}'s game (MPFever.exe started away from its archive's folder?): that game will drift away from the others. {0}, please extract the whole MPFever archive into one folder and start MPFever.exe from there."
 check("  the English text", en in p)
+mac = "{0}'s game does not have MPFever's fixes in the engine (native Mac game: not made yet): resynchronisations are likely."
+check("  a native Mac game: told as what it is, not as a wrong installation", "if (native) return F(" in p and mac in p and p.index(mac) < p.index(en))
 lang = json.load(open(os.path.join(HERE, "..", "launcher", "lang.json"), encoding="utf-8-sig"))["texts"]
 check("  lang.json: every language, with the name", en in lang and all("{0}" in lang[en].get(c, "") for c in ["de", "es", "it", "nl", "pl", "pt-BR", "ru", "ja", "ko", "zh-CN", "zh-TW"]))
+
+check("  the same for the native Mac game", mac in lang and all("{0}" in lang[mac].get(c, "") for c in ["de", "es", "it", "nl", "pl", "pt-BR", "ru", "ja", "ko", "zh-CN", "zh-TW"]))
 
 try:
     import lupa.lua52 as lupa
