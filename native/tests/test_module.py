@@ -60,8 +60,7 @@ def unix(build, runner):
         check("not in mpfever_sigs_unix.txt: hooks off" in log, "an unknown build: hooks off", log)
         check(not (s / "native_state.txt").exists() and not (s / "native_fx.txt").exists(), "no claim of engine hooks (native_state.txt, native_fx.txt)")
         check(not same(r.stdout), "MPFever's mathematics: the bits every platform must have", same(r.stdout)[:3])
-        if not MAC:
-            check(r.stdout != plain.stdout, "  and they are not the system's own")
+        check(r.stdout != plain.stdout, "  and they are not the system's own")
         r = run(session=t / "s2", MPFEVER_MATH="0")
         check(r.stdout == plain.stdout and "MPFEVER_MATH=0" in r.stderr, "MPFEVER_MATH=0: the system's mathematics", r.stderr)
         seed = run(session=t / "s-seed", args_=["--seed"]).stdout.strip()

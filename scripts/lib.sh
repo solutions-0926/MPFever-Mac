@@ -137,7 +137,8 @@ stage() {
     fi
     if [ -n "$2" ]; then cp "$2" "$ROOT/native/unix/mpfever_sigs_unix.txt" "$d/native/"; fi
     for f in README INSTALL ROADMAP CHANGELOG PRIVACY; do cp "$ROOT/docs/$f.txt" "$d/"; done
-    if [ -f "$ROOT/docs/CROSS_PLATFORM.md" ]; then cp "$ROOT/docs/CROSS_PLATFORM.md" "$d/"; fi
+    cp "$ROOT/docs/CROSS_PLATFORM.md" "$d/"
+    if [ "$3" = README-LINUX.txt ]; then mkdir -p "$d/server"; cp "$ROOT/docs/LINUX-SERVER.md" "$ROOT"/server/linux/* "$d/server/"; fi
     cp "$ROOT/LICENSE" "$d/LICENSE.txt"
     cp "$ROOT/NOTICE.txt" "$d/"
     python3 "$RELEASE_PY" licences --assets "$BUILD/dotnet/obj/MPFever.App/project.assets.json" --out "$d/licences"

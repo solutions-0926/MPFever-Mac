@@ -548,6 +548,17 @@ namespace MPFever
             catch (Exception e) { Log.W("new world: " + e.Message); return null; }
         }
 
+#if MPF_CROSS
+        /// <summary>(Linux, macOS) A server without a window that cannot go on ends with an exit code: nobody is there to correct a
+        /// file and type "restart", and a service that does nothing would look like one that runs.</summary>
+        void GiveUp(int code)
+        {
+            if (!ServerCli.Running || serverStopping) return;
+            ServerCli.ExitCode = code;
+            StopServer(true);
+        }
+#endif
+
         /// <summary>Hands the request to the game's menu (its session folder) and waits for it: see NewWorldWatch.</summary>
         void NewWorldStart(string request)
         {
@@ -631,7 +642,11 @@ namespace MPFever
             if (hostGame != null) return true;   // already open
             string newWorld = NewWorldRequest();
             newWorldMode = newWorld != null;
-            if (!newWorldMode && !CheckWorld()) { menuPhase = "error"; menuText = T("Monde introuvable.", "World not found."); MenuStatus(); return false; }
+            if (!newWorldMode && !CheckWorld()) { menuPhase = "error"; menuText = T("Monde introuvable.", "World not found."); MenuStatus();
+#if MPF_CROSS
+                GiveUp(2);
+#endif
+                return false; }
             var name = ServerPlayerName();
             menuGame.SetIdentity(name, "host");
             lock (greeted) greeted.Clear();
@@ -646,6 +661,9 @@ namespace MPFever
                 menuPhase = "error"; menuText = T("Impossible d'héberger : ", "Cannot host: ") + e.Message; MenuStatus();
                 hostGame = null;      // (StartHost sets it before the relay is reached: a failed attempt leaves no host game, or the retry below would never run)
                 if (server.Relay != "" && !serverStopping) ServerRelayRetry(launch);
+#if MPF_CROSS
+                else GiveUp(1);
+#endif
                 return false;
             }
             if (!newWorldMode)
@@ -667,7 +685,19 @@ namespace MPFever
                     else Log.Warn(T("Mods du monde illisibles dans sa sauvegarde : les joueurs ne les verront pas avant de rejoindre.", "The world's mods could not be read from its savegame: the players will not see them before joining."));
                 }
                 catch (Exception e) { Log.W("world mods: " + e.Message); }
+#if MPF_CROSS
+            try { if (launch && !menuGame.GameRunning) menuGame.Launch(gameDir); }
+            catch (Exception e)
+            {
+                // (Proton or Wine that cannot be run, no X server any more: told with an exit code, else the server is stopped but alive)
+                Log.Err("Transport Fever 3 did not start: " + e.Message);
+                menuPhase = "error"; menuText = e.Message; MenuStatus();
+                GiveUp(1);
+                return false;
+            }
+#else
             if (launch && !menuGame.GameRunning) menuGame.Launch(gameDir);
+#endif
             lastAutosave = Now;
             hostingSince = Now;
             lastLoadOrder = Now;
@@ -724,6 +754,9 @@ namespace MPFever
                     if (recent > 3) Log.Err(T("Le jeu du serveur s'est fermé plus de 3 fois en 15 minutes : il n'est plus relancé. Tapez « restart » pour réessayer.", "The server's game closed more than 3 times in 15 minutes: it is not started again. Type « restart » to try again."));
                     else Log.Warn(T("Pas de redémarrage automatique (restart-on-crash=false) : tapez « restart » pour relancer le monde.", "No automatic restart (restart-on-crash=false): type « restart » to start the world again."));
                     menuPhase = "error"; menuText = T("Le jeu du serveur s'est fermé.", "The server's game closed."); MenuStatus();
+#if MPF_CROSS
+                    GiveUp(1);
+#endif
                     return;
                 }
                 if (!planned) Log.Warn(T("Le jeu du serveur redémarre dans 10 s...", "The server's game starts again in 10 s..."));
@@ -868,6 +901,9 @@ namespace MPFever
         void StopServer(bool closeWindow, bool warned = false)
         {
             if (serverStopping) return;
+#if MPF_CROSS
+            if (ServerCli.Running) closeWindow = true;   // (no window that could wait for a new start)
+#endif
             if (WarnPlayers("stops", warned, () => StopServer(closeWindow, true))) return;
             serverStopping = true;
             serverStoppedByHand = true;
@@ -882,7 +918,10 @@ namespace MPFever
                     if (st)
                     {
                         HostChat("msg", server.Name, T("Le serveur s'arrête.", "The server is shutting down."));
-                        SaveWorld(T("arrêt", "stop"), true, false, 600);
+                        bool saved = SaveWorld(T("arrêt", "stop"), true, false, 600);
+#if MPF_CROSS
+                        if (!saved && ServerCli.ExitCode == 0) ServerCli.ExitCode = 1;   // (told to whoever stopped the server)
+#endif
                     }
                     // (told so that their MPFever does not try to reconnect for 5 minutes)
                     var r = relay;
@@ -911,6 +950,15 @@ namespace MPFever
         void ServerSelfUpdate(UpdateInfo u)
         {
             if (serverStopping) return;
+#if MPF_CROSS
+            if (ServerCli.Running)
+            {
+                // (a new process started by this one would leave the service that runs it: its administrator updates it)
+                pendingUpdate = null;
+                Log.Warn("MPFever " + u.Version + " is published: this server does not install it by itself, install its package.");
+                return;
+            }
+#endif
             serverStopping = true;
             pendingUpdate = null;
             new Thread(() =>

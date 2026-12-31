@@ -1,0 +1,21 @@
+{
+  "// world": "The savegame to host: its name in the game's load list. Required.",
+  "world": "my world",
+  "serverName": "MPFever Server",
+  "motd": "",
+  "port": 28090,
+  "maxPlayers": 8,
+  "public": false,
+
+  "// password": "MPFEVER_SERVER_PASSWORD (server.env of the service), or \"passwordFile\": \"password.txt\", keeps it out of this file.",
+
+  "companyMode": "shared",
+  "pauseWhenEmpty": true,
+  "autosaveMinutes": 10,
+  "backups": 10,
+  "shutdownWarning": 30,
+
+  "// machine": "Leave these out when MPFever --check finds the game and Steam by itself. Paths start at this file's folder; ~/ is the user's.",
+  "gameDir": "~/.local/share/Steam/steamapps/common/Transport Fever 3",
+  "steamDir": "~/.local/share/Steam"
+}

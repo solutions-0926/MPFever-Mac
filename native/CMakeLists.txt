@@ -72,7 +72,8 @@ add_custom_command(TARGET mpfever POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if
 
 # A program of the game's name that computes with the system's mathematics (tests/fakegame.cpp, tests/test_module.py).
 add_executable(fakegame tests/fakegame.cpp)
-target_compile_options(fakegame PRIVATE -O1 -fno-stack-protector)
+# (its inputs too must be the same bits everywhere: Apple's compiler joins "u * 20 - 10" into one operation on ARM64 otherwise)
+target_compile_options(fakegame PRIVATE -O1 -fno-stack-protector -ffp-contract=off)
 set_target_properties(fakegame PROPERTIES OUTPUT_NAME "TransportFever3" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/game)
 if(APPLE)
   target_link_libraries(fakegame PRIVATE m)
