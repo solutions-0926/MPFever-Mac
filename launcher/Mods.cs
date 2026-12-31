@@ -140,7 +140,7 @@ namespace MPFever
                 if (g == null) return "";
                 var d = Path.Combine(g, "dlcs");
                 if (!Directory.Exists(d)) return "none";
-                var ids = Directory.GetDirectories(d).Where(x => File.Exists(Path.Combine(x, "mod.json"))).Select(x => Path.GetFileName(x))
+                var ids = Directory.GetDirectories(d).Where(x => File.Exists(FileIn(x, "mod.json"))).Select(x => Path.GetFileName(x))
                     .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
                 return ids.Count == 0 ? "none" : string.Join(",", ids);
             }
@@ -473,7 +473,7 @@ namespace MPFever
                 var m = StorageRx.Match(File.ReadAllText(file));
                 if (!m.Success) return null;
                 var v = Regex.Replace(m.Groups[1].Value, @"\\(.)", x => x.Groups[1].Value == "n" ? "\n" : x.Groups[1].Value == "t" ? "\t" : x.Groups[1].Value).Trim();
-                if (v == "" || !Path.IsPathRooted(v) && !Regex.IsMatch(v, @"^[A-Za-z]:[\\/]") || v.StartsWith("\\") && !v.StartsWith("\\\\")) return null;
+                if (v == "" || !Path.IsPathRooted(v) && !Regex.IsMatch(v, @"^[A-Za-z]:[\\/]") || v.StartsWith("\\", StringComparison.Ordinal) && !v.StartsWith("\\\\", StringComparison.Ordinal)) return null;
                 return v;
             }
             catch { return null; }
@@ -504,7 +504,7 @@ namespace MPFever
                 if (GameRuntime.Current.Prefix is WinePrefix px) { pub = px.Public; lad = px.LocalAppData; }   // (the game's own Windows)
 #endif
                 foreach (var modio in ModioStorages(lad, pub, Environment.GetEnvironmentVariable("MPFEVER_MODIOROOT") == "0"))
-                    try { var at = OnThisSystem(modio); if (Directory.Exists(at)) foreach (var g in Directory.GetDirectories(at)) roots.Add(Path.Combine(g, "mods")); } catch { }
+                    try { var at = OnThisSystem(modio); if (Directory.Exists(at)) foreach (var g in GameInstall.ByName(Directory.GetDirectories(at))) roots.Add(Path.Combine(g, "mods")); } catch { }
             }
             catch { }
             if (!localFirst) roots.AddRange(local);
@@ -519,12 +519,12 @@ namespace MPFever
                 try
                 {
                     if (!Directory.Exists(root)) continue;
-                    foreach (var d in Directory.GetDirectories(root))
+                    foreach (var d in GameInstall.ByName(Directory.GetDirectories(root)))
                     {
                         string id = null;
                         try
                         {
-                            var mj = Path.Combine(d, "mod.json");
+                            var mj = FileIn(d, "mod.json");
                             if (File.Exists(mj)) id = TopModId(File.ReadAllText(mj));
                         }
                         catch { }
@@ -532,7 +532,7 @@ namespace MPFever
                         if (!allCopies.TryGetValue(id, out var cl)) allCopies[id] = cl = new List<string>();
                         cl.Add(d);
                         // ((0.9.14, #668) a folder with a mod.json directly in the game's own mods folder: a player's copy, see GameCopy)
-                        if (gameMods != null && string.Equals(root, gameMods, StringComparison.OrdinalIgnoreCase) && !inGame.ContainsKey(id) && File.Exists(Path.Combine(d, "mod.json"))) inGame[id] = d;
+                        if (gameMods != null && string.Equals(root, gameMods, StringComparison.OrdinalIgnoreCase) && !inGame.ContainsKey(id) && File.Exists(FileIn(d, "mod.json"))) inGame[id] = d;
                         if (!map.ContainsKey(id)) map[id] = d;
                         else if (localFirst && local.Any(l => map[id].StartsWith(l, StringComparison.OrdinalIgnoreCase)))
                             lock (dupLocal) if (!dupLocal.ContainsKey(id)) dupLocal[id] = map[id];
@@ -765,6 +765,25 @@ namespace MPFever
             catch { return ""; }
         }
 
+        /// <summary>A file of a mod's folder, whatever its case (Windows ignores it, and Wine for the game; Linux does not).</summary>
+        static string FileIn(string dir, string name)
+        {
+#if MPF_CROSS
+            return WinePrefix.Insensitive(dir, new[] { name });
+#else
+            return Path.Combine(dir, name);
+#endif
+        }
+
+        static IEnumerable<string> LuaFiles(string dir)
+        {
+#if MPF_CROSS
+            return GameInstall.ByName(Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Where(f => f.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)));
+#else
+            return Directory.GetFiles(dir, "*.lua", SearchOption.AllDirectories);
+#endif
+        }
+
         static readonly Regex RunScript = new Regex("\"(pre|post)?[Rr]unScript\"\\s*:\\s*\\{\\s*\"fileName\"\\s*:\\s*\"[^\"]+\"");
 
         /// <summary>sim: a game script that runs in the simulation (it can change the game by itself); ui: interface only;
@@ -774,25 +793,25 @@ namespace MPFever
             try
             {
                 bool ui = false, load = false;
-                foreach (var f in Directory.GetFiles(dir, "*.lua", SearchOption.AllDirectories))
+                foreach (var f in LuaFiles(dir))
                 {
                     var name = Path.GetFileName(f).ToLowerInvariant();
                     var rel = f.Replace('\\', '/').ToLowerInvariant();
-                    if (name.EndsWith(".gs.lua") || rel.Contains("/game_script/"))
+                    if (name.EndsWith(".gs.lua", StringComparison.Ordinal) || rel.Contains("/game_script/"))
                     {
                         var s = File.ReadAllText(f);
                         if (s.Contains("updateScript") || s.Contains("handleEventScript") || (rel.Contains("/game_script/") && Regex.IsMatch(s, @"\b(update|handleEvent)\s*=")))
                             return Sim;
                         ui = true;
                     }
-                    else if (name.EndsWith(".res.lua") && new FileInfo(f).Length < 200000)
+                    else if (name.EndsWith(".res.lua", StringComparison.Ordinal) && new FileInfo(f).Length < 200000)
                     {
                         var s = File.ReadAllText(f);
                         if (s.Contains("react-")) ui = true;
                     }
                     else if (name == "mod.lua" && Regex.IsMatch(File.ReadAllText(f), @"\b(runFn|postRunFn|preRunFn)\b")) load = true;
                 }
-                var mj = Path.Combine(dir, "mod.json");
+                var mj = FileIn(dir, "mod.json");
                 if (File.Exists(mj) && RunScript.IsMatch(File.ReadAllText(mj))) load = true;
                 return ui ? Ui : load ? Load : Assets;
             }
@@ -809,7 +828,7 @@ namespace MPFever
             try
             {
                 if (dir == null || Path.GetFileName(dir.TrimEnd('\\', '/')).StartsWith("mpfever", StringComparison.OrdinalIgnoreCase)) return false;
-                foreach (var f in Directory.GetFiles(dir, "*.lua", SearchOption.AllDirectories))
+                foreach (var f in LuaFiles(dir))
                     if (new FileInfo(f).Length < 4000000 && ApiUse.IsMatch(File.ReadAllText(f))) return true;
             }
             catch { }
@@ -1025,7 +1044,7 @@ namespace MPFever
                 foreach (var t in (v ?? "").Trim().Trim('"').Split(','))
                 {
                     string x = t.Trim();
-                    if (!x.StartsWith("-")) continue;
+                    if (!x.StartsWith("-", StringComparison.Ordinal)) continue;
                     x = x.Substring(1).Trim();
                     if (x == "" || !Regex.IsMatch(x, @"^[A-Za-z0-9_.\-]{1,80}$") || x.Equals("mpfever_1", StringComparison.OrdinalIgnoreCase)) continue;
                     if (!r.Contains(x, StringComparer.OrdinalIgnoreCase)) r.Add(x);
@@ -1077,7 +1096,7 @@ namespace MPFever
         public static bool WorldLua(string fileName)
         {
             var n = (fileName ?? "").ToLowerInvariant();
-            if (!n.EndsWith(".lua")) return false;
+            if (!n.EndsWith(".lua", StringComparison.Ordinal)) return false;
             var stem = n.Substring(0, n.Length - 4);
             int dot = stem.LastIndexOf('.');
             if (dot < 0) return false;
@@ -1102,7 +1121,7 @@ namespace MPFever
         {
             try
             {
-                var mj = Path.Combine(dir, "mod.json");
+                var mj = FileIn(dir, "mod.json");
                 if (!File.Exists(mj)) return "no mod.json";
                 var json = File.ReadAllText(mj);
                 if (!ModIdRx.IsMatch(json)) return "mod.json without modId";
@@ -1150,12 +1169,12 @@ namespace MPFever
                     }
                     if (ext == ".lua")
                     {
-                        if (name.EndsWith(".gs.lua")) return "a game script (" + inner + ")";
+                        if (name.EndsWith(".gs.lua", StringComparison.Ordinal)) return "a game script (" + inner + ")";
                         if (new FileInfo(f).Length > 2000000) return "a script too large to read (" + inner + ")";
                         var code = Regex.Replace(File.ReadAllText(f), @"--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*", "");
                         var m = Unsafe.Match(code);
                         if (m.Success) return m.Value.Trim() + " in " + inner;
-                        if (name.EndsWith(".res.lua") && !Regex.IsMatch(code, "react-|\"?type\"?\\s*=\\s*\"(rename_scheme|rename_scheme_component|menu_category|menu_filter_category|drag_and_drop)\""))
+                        if (name.EndsWith(".res.lua", StringComparison.Ordinal) && !Regex.IsMatch(code, "react-|\"?type\"?\\s*=\\s*\"(rename_scheme|rename_scheme_component|menu_category|menu_filter_category|drag_and_drop)\""))
                             return "a resource that is not the interface's (" + inner + ")";
                         continue;
                     }
@@ -1211,7 +1230,7 @@ namespace MPFever
                 string found = "";
                 foreach (var j in new[] { "mod.json", "_content.json" })
                 {
-                    var p = Path.Combine(dir, j);
+                    var p = FileIn(dir, j);
                     if (found == "" && File.Exists(p) && Regex.IsMatch(File.ReadAllText(p), "\"archives\"\\s*:\\s*\\[")) found = "archives of content (" + j + ")";
                 }
                 if (found == "")

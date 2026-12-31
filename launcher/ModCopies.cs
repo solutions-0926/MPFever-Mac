@@ -43,7 +43,7 @@ namespace MPFever
         {
             if (depth > 5) return;
             string[] subs;
-            try { subs = Directory.GetDirectories(dir); } catch { return; }
+            try { subs = GameInstall.ByName(Directory.GetDirectories(dir)).ToArray(); } catch { return; }
             foreach (var d in subs)
             {
                 if (string.Equals(Path.GetFileName(d), "mpfever_1", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(d, "mod.json"))) { found.Add(d); continue; }

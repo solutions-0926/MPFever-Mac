@@ -19,6 +19,8 @@ namespace MPFever
         public static string ProgramFile => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MPFever.exe");
         /// <summary>The program's path as written for the game (mpfever_path.txt: an invitation starts MPFever with it).</summary>
         public static string ProgramForGame => System.Reflection.Assembly.GetExecutingAssembly().Location;
+        /// <summary>Writes a file of the game's folder (on Linux and macOS: a new file put in its place).</summary>
+        public static void Replace(string path, Action<string> write) => write(path);
         /// <summary>A new MPFever with these arguments (this one then closes).</summary>
         public static void StartAgain(string args, string workDir)
             => Process.Start(new ProcessStartInfo(ProgramFile, args) { UseShellExecute = false, WorkingDirectory = workDir });
