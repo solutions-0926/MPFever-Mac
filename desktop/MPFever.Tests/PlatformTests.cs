@@ -426,6 +426,17 @@ namespace MPFever.Tests
             Is(GameFiles.Executable(Path.Combine(dir, "Transport Fever 3.app"), out b), exe, "the bundle itself as the folder");
             var rt = GameRuntime.For(dir);
             Check(rt.Kind == "native" && rt.Program == exe && rt.Sim.StartsWith("macos-", StringComparison.Ordinal), "  started as it is (" + rt.Sim + ")");
+            var session = Dir(tmp, "mac session");
+            string Vk(string name) => GameRuntime.Value(Start(dir, session).EnvironmentVariables, name);
+            var had = new[] { "VK_DRIVER_FILES", "VK_ICD_FILENAMES" }.Select(n => (n, Environment.GetEnvironmentVariable(n))).ToArray();
+            foreach (var (n, _) in had) Environment.SetEnvironmentVariable(n, null);
+            Put(Path.Combine(dir, "libkosmickrisp_icd.json"), "{}");
+            Check(Vk("VK_DRIVER_FILES") == null, "  no MoltenVK in its folder: no graphics driver named");
+            var molten = Put(Path.Combine(dir, "MoltenVK_icd.json"), "{}");
+            Check(Vk("VK_DRIVER_FILES") == molten && Vk("VK_ICD_FILENAMES") == molten, "  its MoltenVK named to the Vulkan loader");
+            Environment.SetEnvironmentVariable("VK_ICD_FILENAMES", "/mine.json");
+            Check(Vk("VK_DRIVER_FILES") == null && Vk("VK_ICD_FILENAMES") == "/mine.json", "  the player's own driver kept");
+            foreach (var (n, v) in had) Environment.SetEnvironmentVariable(n, v);
             var app = Path.Combine(home, "Applications", "Transport Fever 3.app"); Put(Path.Combine(app, "Contents", "MacOS", "TransportFever3"), MachO);
             Check(GameInstall.AllCopies().SequenceEqual(new[] { dir, app }), "a copy in the user's Applications too");
 
