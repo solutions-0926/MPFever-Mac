@@ -1,0 +1,57 @@
+# (once, removed again: the two disk images of a finished, green CI run as a pre-release; nothing is built here)
+name: Pre-release once
+on:
+  push:
+    branches: [claude/dreamy-turing-obr5k7]
+    paths: [.github/workflows/prerelease-once.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: "52990405077"
+      COMMIT: 874b73fa29b1b7aa9978a0345cdbbf6ce5103318
+      TAG: mac-0.9.17-3
+    steps:
+      - name: The run is green and of this commit
+        run: |
+          got=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.conclusion,.head_sha]|join(" ")')
+          [ "$got" = "success $COMMIT" ] || { echo "::error::$got"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-all
+          path: all
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - name: Publish
+        run: |
+          cd all
+          sha256sum -c SHA256SUMS
+          cat > ../notes.md <<'N'
+          **Experimental.** The application starts the native Mac game (seen by one player with the build before this one). No real multiplayer session has been played yet. Back up your savegames first.
+
+          | File | For |
+          |---|---|
+          | `MPFever-macOS-arm64.dmg` | Mac with Apple silicon (M1 or later) |
+          | `MPFever-macOS-x64.dmg` | Mac with an Intel processor |
+
+          1. macOS 14 or later. Open the `.dmg`, drag MPFever to Applications, start it there.
+          2. The application is not notarised by Apple, so macOS refuses the first start: System Settings > Privacy & Security > **Open Anyway**.
+          3. **New:** the page "Multiplayer (MPFever)" in the native Mac game's main menu. It was missing in the builds before. Tested in programs with a real Lua, on a GitHub Mac too, **not in the real game yet**. MPFever's log says what happened: the lines with `lua_load:` and `main menu:`.
+          4. Mac with Mac, both with the native game: not tested. MPFever's engine module does not hold builds on the Mac yet, so the worlds can part and single builds can be missing.
+          5. Playing together with Windows players is not possible yet; MPFever refuses it.
+
+          `/Applications/MPFever.app/Contents/MacOS/MPFever --check` in a terminal tells what was found and what is missing.
+
+          Tested on GitHub's Macs only: the launcher's own tests, its window opens, the disk image opens and the application copied out of it starts. Details: `docs/TEST_REPORT.md` in the source.
+
+          SHA-256:
+          ```
+          N
+          grep '\.dmg$' SHA256SUMS >> ../notes.md
+          echo '```' >> ../notes.md
+          gh release create "$TAG" MPFever-macOS-arm64.dmg MPFever-macOS-x64.dmg --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$COMMIT" --title "MPFever 0.9.17 for macOS (experimental, third build)" --notes-file ../notes.md
