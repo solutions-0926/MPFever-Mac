@@ -7,7 +7,10 @@ export AVALONIA_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 ME=$(basename "$0")
 STEP="start"
 JOBS=2
+# the repository whose releases the program's updater asks: on GitHub the one that builds; empty: dkdknight/MPFever
+UPDATE_REPO="${MPFEVER_UPDATE_REPO:-${GITHUB_REPOSITORY:-}}"
 OUT="$ROOT/release"
+WINE_TESTED=0
 WINHTTP="" WINDOWS_ZIP="" WINHTTP_BY=""
 
 step() { STEP="$*"; echo; echo "=== $*"; }
@@ -92,7 +95,7 @@ publish() {
     new_dir "$PUB"
     # (everything outside the sources; no path of this computer inside the program)
     dotnet publish "$ROOT/desktop/MPFever.App/MPFever.App.csproj" -c Release -r "$1" --artifacts-path "$BUILD/dotnet" -o "$PUB" \
-        "-m:$JOBS" -v:minimal -p:DebugType=embedded "-p:PathMap=$ROOT/=/_/" -p:ContinuousIntegrationBuild=true
+        "-m:$JOBS" -v:minimal -p:DebugType=embedded "-p:PathMap=$ROOT/=/_/" -p:ContinuousIntegrationBuild=true "-p:UpdateRepo=$UPDATE_REPO"
     [ -s "$PUB/MPFever" ] || fail "dotnet publish made no program"
 }
 
@@ -106,6 +109,11 @@ core_tests() {
 native_tests() {
     step "tests of the native library"
     (cd "$1" && ctest --output-on-failure --no-tests=error)
+    if [ "$(uname -s)" = Linux ] && command -v wine >/dev/null 2>&1 && command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
+        step "test of winhttp.dll under Wine (a stand-in program, NOT the game)"
+        python3 "$ROOT/native/tests/test_module.py" --winhttp "$WIN/winhttp.dll"
+        WINE_TESTED=1
+    fi
 }
 
 # fill <template> <file>
@@ -143,6 +151,7 @@ stage() {
         echo "winhttp.dll: $WINHTTP_FROM, compiler $WINHTTP_BY"
         echo "winhttp.dll sha256: $(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$d/winhttp.dll")"
         echo "dotnet sdk: $(dotnet --version)"
+        echo "updates from: ${UPDATE_REPO:-dkdknight/MPFever}"
         echo "tested with the game: no"
     } > "$d/BUILD-INFO.txt"
 }
