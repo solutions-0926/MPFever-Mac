@@ -180,8 +180,12 @@ template <size_t WORDS> static void SortIds(uint64_t first, uint64_t end)
 {
     struct One { int32_t w[WORDS]; };
     One *a = (One*)(uintptr_t)first, *b = (One*)(uintptr_t)end;
-    auto less = [](const One& x, const One& y) { return x.w[0] < y.w[0]; };
-    if (!std::is_sorted(a, b, less)) std::stable_sort(a, b, less);
+    if (WORDS == 1) { std::sort((int32_t*)a, (int32_t*)b); return; }
+    for (One* i = a; i != b; i++) {                            // two entries of one id stay as they are; no memory needed
+        One w = *i, *k = i;
+        for (; k != a && k[-1].w[0] > w.w[0]; k--) *k = k[-1];
+        *k = w;
+    }
 }
 static bool g_order, g_roads;
 
