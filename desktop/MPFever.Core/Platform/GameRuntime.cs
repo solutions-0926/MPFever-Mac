@@ -222,6 +222,7 @@ namespace MPFever
             {
                 env.Remove("MPFEVER_SIGS");
                 NativeLibrary.Preload(env);
+                NativeLibrary.Watch(sessionDir);
             }
             Log.W("Starting (" + Kind + "): " + psi.FileName + " " + string.Join(" ", psi.ArgumentList));
         }
@@ -316,6 +317,25 @@ namespace MPFever
             var had = env[name];
             env[name] = string.IsNullOrEmpty(had) ? File_ : had + ":" + File_;
             Status = "asked";
+        }
+
+        /// <summary>Whether the library said that it is in the game (native.log), some seconds after its start: macOS leaves it out
+        /// without a word when the game is signed with the Hardened Runtime.</summary>
+        internal static void Watch(string sessionDir) { if (Status == "asked") System.Threading.Tasks.Task.Run(async () =>
+        {
+            for (int i = 0; i < 40 && !Loaded(sessionDir); i++) await System.Threading.Tasks.Task.Delay(1000);
+            Status = Loaded(sessionDir) ? "loaded" : "not loaded";
+            if (Status == "loaded") Log.W("Native library: in the game");
+            else Log.Warn(L.T("Le système n'a pas chargé la bibliothèque native de MPFever dans le jeu : le jeu tourne sans elle.", "The system did not load MPFever's native library into the game: the game runs without it."));
+        }); }
+        internal static bool Loaded(string sessionDir)
+        {
+            try
+            {
+                using (var f = new StreamReader(new FileStream(Path.Combine(sessionDir, "native.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
+                    return f.ReadToEnd().Contains("mpfever_native unix ");
+            }
+            catch { return false; }
         }
     }
 
