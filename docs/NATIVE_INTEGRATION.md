@@ -50,9 +50,18 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
   * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed
     Vulkan Portability library doesn't implement the VK_KHR_surface extension". The crash dump lists the game's `libvulkan` but no
     MoltenVK. Given the game's `libkosmickrisp_icd.json` in
-    `VK_DRIVER_FILES`, it found the graphics card and ended at "Couldn't find extension VK_EXT_calibrated_timestamps". So Steam's
-    start tells the game another driver; `trace-game.sh` now reads which from a game started by Steam.
-    The launcher starts the game directly too, so it probably meets the same.
+    `VK_DRIVER_FILES`, it found the graphics card and ended at "Couldn't find extension VK_EXT_calibrated_timestamps". With the
+    game's `MoltenVK_icd.json` it runs; the launcher names that one now (`GameRuntime.MacGraphics`).
+  * Then 202 s in the real game, a new map with building, buying, demolishing and saving: the three hooks held, no event was lost,
+    the game ended normally. What it showed:
+    * The kinds are those of the Windows build 40464, which this build is too: 53 a build, 28 a script event.
+    * `Add` was called 24 times, always from the main thread, and only for what the player did: from the construction builder
+      (`100571edc`), the stop tool (`1006227b8`), the street tool (`1005fe854`), the bulldozer (`10050ec1c`), the interface's Lua
+      (`103cbfa04`; kinds 17, 25, 27, 28, 43, 48) and saving (`1010ccb74`; kind 13).
+    * What `Add` queued is applied from `1000ef29c` on the simulation's thread, once each, in the same order, within 0.2 s. The
+      engine's own commands are applied from `1000ecb48` and `100cca1a0` and never pass `Add`.
+    * `Swap` runs every 200 ms on the main thread while the game runs.
+  * So a player's builds can be held at `Add`, as on Windows. That is not written yet.
 
 This library itself has not been loaded into the real Mac game; the facts above come from those probes.
 

@@ -58,6 +58,16 @@ namespace MPFever
             return r;
         }
 
+        /// <summary>The Mac game (seen in build 40464) draws through a Vulkan loader. Started without Steam it finds no driver and ends
+        /// before its menu; of the two in its folder only MoltenVK has what it needs. A driver the player chose is kept.</summary>
+        void MacGraphics()
+        {
+            var driver = Path.Combine(GameDir, "MoltenVK_icd.json");
+            string[] names = { "VK_DRIVER_FILES", "VK_ICD_FILENAMES" };
+            if (!File.Exists(driver) || names.Any(n => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(n)))) return;
+            foreach (var n in names) Env[n] = driver;
+        }
+
         void Plan()
         {
             if (Build != GameBuild.Windows)
@@ -66,6 +76,7 @@ namespace MPFever
                 Program = Exe;
                 // (started without Steam, the Mac game stops with "User Profile Creation Failed" unless told its number)
                 Env["SteamAppId"] = Env["SteamGameId"] = GameInstall.AppId;
+                if (Shell.IsMac) MacGraphics();
                 if (SteamCommand.Given && SteamCommand.IsFor(GameDir)) { Kind = "steam"; Program = SteamCommand.Program; Before.AddRange(SteamCommand.BeforeExe(Exe)); }
                 return;
             }
