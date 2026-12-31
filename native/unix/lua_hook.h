@@ -5,5 +5,7 @@
 void InstallLuaHook(const GameImage& g, void (*say)(const char*), void (*sayLater)(const char*));
 // Makes the seed of Lua's string hashes the constant the Windows module gives it. Changes nothing unless the place is certain.
 void FixLuaSeed(const GameImage& g, void (*say)(const char*));
+// The Windows module's changes of the engine that decide what a world becomes, in the builds known (engine_fixes.cpp).
+void FixEngine(const GameImage& g, void (*say)(const char*));
 // Writes code over code: 0 done, else the system's error (platform_*.cpp)
 int PlatformPatch(void* at, const uint32_t* words, size_t count);

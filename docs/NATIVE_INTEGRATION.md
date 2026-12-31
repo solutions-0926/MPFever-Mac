@@ -92,8 +92,17 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
   * Its report: `StreetField::At` is `104288eac`. The found path of its lookup ends in `tbnz w9,#7,104288fa4` at `104288f8c`; made a plain
     `b`, every call computes the answer at the point asked, as with the Windows module. GameTime has its frames (`tickCount`) at `+3c` and its
     steps (`updateCount`) at `+40`, in records of 72 bytes, read inline. About 17,500 instructions multiply and add in one step;
-    `tools/count-fma.ps1` counts those of the Windows game, which decides whether they are a difference at all.
-    `tools/mac/find-engine.pl` reads which functions take the frames as a seed. None of this is changed in the game yet.
+    `tools/count-fma.ps1` counts those of the Windows game: about 20,500, so it is built that way too, and the Mac's are left alone.
+    `tools/mac/find-engine.pl` reads which functions take the frames as a seed.
+    Changed since (`native/unix/engine_fixes.cpp`, build 40464 only, each word compared first; **not yet tried in the game**): the
+    street field, six of the seven seeds (`MakeStreetProposal`'s was not found), the free ids' order, the persons leaving
+    buildings and arriving, the animals in one piece. Not on the Mac: tick epochs, land vehicles, destination candidates,
+    vehicles at a stop, road entries. `MPFEVER_NOORDER=1` (on every game) turns the orders and seeds off, `MPFEVER_NOTOWNFIELD=1` the
+    field, `MPFEVER_NOANIMALSERIAL=1` the animals.
+  - **Open: the random numbers themselves.** The Mac game draws with the C++ library's default generator (48271, modulo 2^31-1), in
+    the towns, the persons, the terminals and the land vehicles' shuffle. Microsoft's library has another default (mt19937), other
+    draws and another shuffle, so the same seed may give other numbers there. `tools/dump-win.ps1` reads the Windows game's
+    functions, `find-engine.pl draws` the Mac's; nothing is concluded or changed yet.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
   * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed

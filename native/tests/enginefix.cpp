@@ -1,0 +1,169 @@
+// engine_fixes.cpp on a piece of memory laid out as the game's code: the change where every word is as known, nothing elsewhere.
+#include "../unix/engine_fixes.cpp"
+#include <sys/mman.h>
+#include <vector>
+
+static int g_refuse = -1, g_patches = 0;
+int PlatformPatch(void* at, const uint32_t* words, size_t count) { if (g_refuse == g_patches++) return 1; memcpy(at, words, count * 4); return 0; }
+#if defined(__aarch64__) || defined(__arm64__)
+static char g_said[4000];
+static void Say(const char* s) { strncat(g_said, s, sizeof(g_said) - strlen(g_said) - 2); strcat(g_said, "\n"); }
+static int g_bad = 0;
+static void Check(bool ok, const char* what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) { g_bad++; printf("%s", g_said); } }
+// Runs the code at `at` with the registers of r and the stack `sp`; every way out of the code is a jump to mpf_test_out, which
+// writes the registers back. So the game's own four instructions and ours are run on the same input and compared.
+struct Run { uint64_t x[29], v[2], at, sp, flags, own[13]; };
+extern "C" { __attribute__((visibility("hidden"))) void mpf_test_run(Run*); __attribute__((visibility("hidden"))) void mpf_test_out(); __attribute__((visibility("hidden"))) extern Run* mpf_test_now; }
+Run* mpf_test_now;
+#if defined(__APPLE__)
+#define ADDR(r, n) "adrp " r ", _" #n "@PAGE\n ldr " r ", [" r ", _" #n "@PAGEOFF]\n"
+#else
+#define ADDR(r, n) "adrp " r ", " #n "\n ldr " r ", [" r ", :lo12:" #n "]\n"
+#endif
+__asm__(".text\n.p2align 2\n.globl " ASM_NAME(mpf_test_run) "\n" ASM_NAME(mpf_test_run) ":\n"
+    "add x9, x0, #272\n stp x19, x20, [x9]\n stp x21, x22, [x9, #16]\n stp x23, x24, [x9, #32]\n stp x25, x26, [x9, #48]\n stp x27, x28, [x9, #64]\n stp x29, x30, [x9, #80]\n mov x10, sp\n str x10, [x9, #96]\n"
+    "mov x17, x0\n ldr q5, [x17, #232]\n ldr x16, [x17, #256]\n mov sp, x16\n ldr x16, [x17, #264]\n msr nzcv, x16\n ldr x16, [x17, #248]\n"
+    "ldp x0, x1, [x17]\n ldp x2, x3, [x17, #16]\n ldp x4, x5, [x17, #32]\n ldp x6, x7, [x17, #48]\n ldp x8, x9, [x17, #64]\n ldp x10, x11, [x17, #80]\n ldp x12, x13, [x17, #96]\n ldp x14, x15, [x17, #112]\n"
+    "ldp x19, x20, [x17, #152]\n ldp x21, x22, [x17, #168]\n ldp x23, x24, [x17, #184]\n ldp x25, x26, [x17, #200]\n ldp x27, x28, [x17, #216]\n br x16\n"
+    ".globl " ASM_NAME(mpf_test_out) "\n" ASM_NAME(mpf_test_out) ":\n" ADDR("x17", mpf_test_now)
+    "stp x0, x1, [x17]\n stp x2, x3, [x17, #16]\n stp x4, x5, [x17, #32]\n stp x6, x7, [x17, #48]\n stp x8, x9, [x17, #64]\n stp x10, x11, [x17, #80]\n stp x12, x13, [x17, #96]\n stp x14, x15, [x17, #112]\n"
+    "stp x19, x20, [x17, #152]\n stp x21, x22, [x17, #168]\n stp x23, x24, [x17, #184]\n stp x25, x26, [x17, #200]\n stp x27, x28, [x17, #216]\n str q5, [x17, #232]\n str x16, [x17, #248]\n"
+    "mov x16, sp\n str x16, [x17, #256]\n mrs x16, nzcv\n str x16, [x17, #264]\n"
+    "add x9, x17, #272\n ldp x19, x20, [x9]\n ldp x21, x22, [x9, #16]\n ldp x23, x24, [x9, #32]\n ldp x25, x26, [x9, #48]\n ldp x27, x28, [x9, #64]\n ldp x29, x30, [x9, #80]\n ldr x10, [x9, #96]\n mov sp, x10\n ret\n");
+
+static uint8_t* g_mem;
+// a way out: which one is told in x16
+static void Out(uint32_t at)
+{
+    uint32_t w[6] = { 0xd2800010 | (at & 0xffff) << 5, 0xf2a00010 | (at >> 16) << 5, 0x58000051, 0xd61f0220 };
+    uint64_t to = (uint64_t)(uintptr_t)&mpf_test_out;
+    memcpy(w + 4, &to, 8);
+    memcpy(g_mem + at, w, 24);
+}
+static void Lock(bool on) { mprotect(g_mem, 0x4d70000, PROT_READ | (on ? PROT_EXEC : PROT_WRITE)); }
+alignas(16) static uint8_t g_stack[8192];
+static uint8_t* const SP = g_stack + 4096;
+static void Go(Run* r, uint32_t at)
+{
+    for (int i = 0; i < 29; i++) r->x[i] = 0x1111000000000000ull + (uint64_t)i;
+    r->v[0] = 77; r->v[1] = 88; r->at = (uint64_t)(uintptr_t)(g_mem + at); r->sp = (uint64_t)(uintptr_t)SP; r->flags = 0x60000000;
+    for (int i = 0; i < 128; i++) SP[-1 - i] = (uint8_t)i;       // the function's own bytes under sp
+}
+static bool Same(const Run& a, const Run& b, int but)
+{
+    bool ok = a.at == b.at && a.sp == b.sp && a.flags == b.flags && !memcmp(a.v, b.v, 16);
+    for (int i = 0; i < 29; i++) if (i != but && (i < 16 || i > 18) && a.x[i] != b.x[i]) { printf("  x%d %llx %llx\n", i, (unsigned long long)a.x[i], (unsigned long long)b.x[i]); ok = false; }
+    for (int i = 0; i < 128; i++) if (SP[-1 - i] != (uint8_t)i) ok = false;
+    return ok;
+}
+// ways out too near to the next one: a branch to one further on
+static const uint32_t MOVED[][2] = { { 0xd44e00, 0xd44d04 }, { 0xd44e20, 0xd44d20 }, { 0xd1c200, 0xd1c0f4 }, { 0xd1c220, 0xd1c0ec }, { 0xd44e40, 0xd44cf8 } };
+static void Exec(Run* r)
+{
+    mpf_test_now = r; mpf_test_run(r);
+    for (auto& k : MOVED) if (r->at == k[0]) r->at = k[1];
+}
+
+struct Engine { uint8_t b[0x200]; };
+static void Ids(GameImage& g, bool fixed)
+{
+    (void)g;
+    // the queue across two blocks, the freed ids in a list; then the whole in order, the engine appending the list's part
+    static int32_t block[3][1024];
+    for (int have : { 0, 1, 5, 1500 }) for (int more : { 0, 1, 4, 700 }) {
+        int32_t* blocks[3] = { block[0], block[1], block[2] };
+        std::vector<int32_t> freed((size_t)more), was;
+        size_t first = 900;
+        for (int i = 0; i < have; i++) { size_t k = first + (size_t)i; was.push_back(block[k >> 10][k & 1023] = (i * 7919 + 13) % 100003); }
+        for (int i = 0; i < more; i++) was.push_back(freed[(size_t)i] = 100003 - (i * 104729 + 5) % 99991);
+        uint64_t list[2] = { (uint64_t)(uintptr_t)freed.data(), (uint64_t)(uintptr_t)(freed.data() + more) };
+        Engine e; memset(&e, 0, sizeof(e));
+        At<uint64_t>((uint64_t)(uintptr_t)&e, 0x1b0) = (uint64_t)(uintptr_t)list; At<uint64_t>((uint64_t)(uintptr_t)&e, 0xe0) = (uint64_t)(uintptr_t)blocks;
+        At<uint64_t>((uint64_t)(uintptr_t)&e, 0xf8) = first; At<uint64_t>((uint64_t)(uintptr_t)&e, 0x100) = (uint64_t)have;
+        Run r; Go(&r, 0x42c7258); r.x[19] = (uint64_t)(uintptr_t)&e; r.x[9] = first; Exec(&r);
+        Run o = r; Go(&o, 0x42c7258); o.x[19] = (uint64_t)(uintptr_t)&e; o.x[9] = first;
+        o.x[20] = list[0]; o.x[21] = list[1]; o.x[1] = list[1] - list[0]; o.x[14] = first >> 10; o.at = 0x42c7268;
+        if (!Same(r, o, fixed ? 2 : -1)) Check(false, "free ids: the registers as the game's own code leaves them");
+        std::vector<int32_t> now;
+        for (int i = 0; i < have; i++) { size_t k = first + (size_t)i; now.push_back(block[k >> 10][k & 1023]); }
+        now.insert(now.end(), freed.begin(), freed.end());
+        if (fixed) std::sort(was.begin(), was.end());
+        if (now != was) Check(false, "free ids: the queue and what is appended to it, in order");
+    }
+}
+static void Lists(bool fixed)
+{
+    struct { uint32_t at, list, field, next, nobody, empty; } T[] = { { 0xd44ce8, 0x48, 0x30, 0xd44cf8, 0xd44d04, 0xd44d6c }, { 0xd44d10, 0x30, 0x28, 0xd44d20, 0xd44d28, 0xd44d90 }, { 0xd1c0dc, 0x70, 0x68, 0xd1c0ec, 0xd1c0f4, 0xd1c158 } };
+    for (auto& t : T) for (int kind = 0; kind < 3; kind++) {
+        int32_t ids[6] = { 50, 3, 900, 7, 7, 1 }, order[6] = { 1, 3, 7, 7, 50, 900 }, as[6];
+        memcpy(as, ids, 24);
+        uint64_t slot[2] = { 0, kind == 2 ? 0x5555u : 0u }, self[20] = { 0 };
+        self[t.field / 8] = kind ? (uint64_t)(uintptr_t)slot : 0;
+        At<uint64_t>((uint64_t)(uintptr_t)SP, t.list) = (uint64_t)(uintptr_t)ids; At<uint64_t>((uint64_t)(uintptr_t)SP, t.list + 8) = (uint64_t)(uintptr_t)(ids + 6);
+        Run r; Go(&r, t.at); r.x[28] = (uint64_t)(uintptr_t)self; Exec(&r);
+        Run o; Go(&o, t.at); o.x[28] = (uint64_t)(uintptr_t)self; if (kind) o.x[0] = slot[1];
+        o.at = kind == 0 ? t.nobody : kind == 1 ? t.empty : t.next;
+        if (!Same(r, o, 8)) Check(false, "a list told: the registers as the game's own code leaves them");
+        if (memcmp(ids, fixed ? order : as, 24)) Check(false, "a list told: in the ids' order");
+    }
+}
+int main()
+{
+    const size_t size = 0x4d70000;
+    uint8_t* m = (uint8_t*)mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (m == (uint8_t*)MAP_FAILED) return 2;
+    g_mem = m;
+    GameImage g;
+    memset(&g, 0, sizeof(g));
+    g.base = m; g.size = size; g.text = m; g.textSize = size;
+    auto word = [&](uint32_t at) { uint32_t w; memcpy(&w, m + at, 4); return w; };
+    auto lay = [&] { for (const Fix& f : FIXES) for (size_t i = 0; i < f.count; i++) memcpy(m + f.words[i].at, &f.words[i].is, 4); };
+    auto all = [&](bool changed) { for (const Fix& f : FIXES) for (size_t i = 0; i < f.count; i++) if (word(f.words[i].at) != (changed && f.words[i].becomes ? f.words[i].becomes : f.words[i].is)) return false; return true; };
+    auto made = [&] {
+        for (const Fix& f : FIXES) {
+            for (size_t i = 0; i < f.count; i++) if (f.words[i].becomes && word(f.words[i].at) != f.words[i].becomes) return false;
+            for (size_t i = 0; i < f.njumps; i++) { uint64_t to; memcpy(&to, m + f.jumps[i].at + 8, 8); if (word(f.jumps[i].at) != (0x58000040 | f.jumps[i].reg) || to != (uint64_t)(uintptr_t)f.jumps[i].to) return false; }
+        }
+        return true;
+    };
+    auto run = [&] { g_said[0] = 0; g_patches = 0; FixEngine(g, Say); };
+    lay(); strcpy(g.id, "00000000000000000000000000000000"); run();
+    Check(all(false) && strstr(g_said, "not known"), "another build: nothing changed");
+    strcpy(g.id, MAC_40464); run();
+    Check(made() && !strstr(g_said, "NOT"), "the known build: every fix made");
+    run();
+    Check(made() && strstr(g_said, "NOT fixed: the code there is another"), "a second time: left as it is");
+    for (const Fix& f : FIXES) for (size_t i = 0; i < f.count; i++) {
+        lay(); uint32_t other = f.words[i].is ^ 1; memcpy(m + f.words[i].at, &other, 4); run();
+        for (size_t k = 0; k < f.count; k++) if (k != i && word(f.words[k].at) != f.words[k].is) { Check(false, f.name); }
+        if (word(f.words[i].at) != other) Check(false, "the other word");
+    }
+    Check(true, "one other word: that fix is left out whole");
+    lay(); run(); int patches = g_patches;
+    for (int k = 0; k < 24; k++) {
+        lay(); g_refuse = k; run(); g_refuse = -1;
+        int off = 0;
+        for (const char* p = g_said; (p = strstr(p, "the system refused")); p++) off++;
+        for (const Fix& f : FIXES) for (size_t i = 0; i < f.count; i++) if (f.words[i].becomes && word(f.words[i].at) != f.words[i].becomes && word(f.words[i].at) != f.words[i].is) Check(false, "a word half changed");
+        if (off > 1 || (k < patches && off != 1)) Check(false, "refused by the system: said once");
+    }
+    Check(true, "refused by the system: said, and that fix undone");
+    // the four instructions of each place taken over, the game's own and ours, on the same input
+    for (int fixed = 0; fixed < 2; fixed++) {
+        lay();
+        if (fixed) run();
+        for (uint32_t at : { 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u }) Out(at);
+        for (auto& k : MOVED) { uint32_t b = 0x14000000 | (k[0] - k[1]) / 4; memcpy(m + k[1], &b, 4); Out(k[0]); }
+        Lock(true); __builtin___clear_cache((char*)m + 0xd1c000, (char*)m + 0xd45000); __builtin___clear_cache((char*)m + 0x42c7000, (char*)m + 0x42c8000);
+        Ids(g, fixed); Lists(fixed);
+        Lock(false);
+        Check(true, fixed ? "our code at the places taken over: lists in order, registers and stack as the game's" : "the game's own instructions there, as the test takes them");
+    }
+    lay(); g.textSize = 0x1000; run();
+    Check(all(false) && strstr(g_said, "outside the code"), "a program too small: nothing read or changed");
+    printf(g_bad ? "FAILED\n" : "all passed\n");
+    return g_bad != 0;
+}
+#else
+int main() { printf("ok   ARM64 only\n"); return 0; }
+#endif

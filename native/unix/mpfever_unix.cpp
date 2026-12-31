@@ -172,6 +172,7 @@ __attribute__((constructor)) static void Start()
     snprintf(m, sizeof(m), MathOn() ? "mathematics: MPFever's own, %d function names" : "mathematics: the system's (MPFEVER_MATH=0), %d function names passed on", g_mathNames);
     Line(m);
     FixLuaSeed(g, Line);
+    FixEngine(g, Line);
     InstallLuaHook(g, Line, Write);
     Signatures(g);
     StartSteam(SessionDir(), Write);
