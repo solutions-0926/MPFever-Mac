@@ -33,6 +33,11 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
 * Places of the simulation thread, of `GameState::Replicate` and of a few more functions are noted there. They are **not** used: holding
   back, ordering and replaying commands needs `CommandList::Add` and the command's layout, which were not found.
 
+* The game has been updated since: build 27439096 (seen on 2026-12-31, macOS 26.3.1) is still a plain arm64 Mach-O, signed ad hoc
+  without Hardened Runtime, but the instructions of the hash seed are not at the old address. The addresses above are not valid there.
+  `tools/mac/find-places.pl` reads a build's program and writes what is needed to find them again (the code around the engine's
+  command list, its callers, the seed); it changes nothing.
+
 This library itself has not been loaded into the real Mac game; the facts above come from those probes.
 
 ## Unknown builds
