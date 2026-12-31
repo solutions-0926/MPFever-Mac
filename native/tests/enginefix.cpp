@@ -3,6 +3,9 @@
 #include <sys/mman.h>
 #include <vector>
 
+#if defined(__aarch64__) || defined(__arm64__)
+void FixDraws(const GameImage&, void (*)(const char*)) { }      // enginedraws.cpp
+#endif
 static int g_refuse = -1, g_patches = 0;
 int PlatformPatch(void* at, const uint32_t* words, size_t count) { if (g_refuse == g_patches++) return 1; memcpy(at, words, count * 4); return 0; }
 #if defined(__aarch64__) || defined(__arm64__)

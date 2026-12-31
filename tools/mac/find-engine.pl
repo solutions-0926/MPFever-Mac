@@ -6,13 +6,17 @@
 #   perl find-engine.pl [TransportFever3] [report.txt]
 #   perl find-engine.pl draws                             every function that draws random numbers (the library's generator, 48271),
 #                                                         and the ones named below, into mpfever-draws.txt
+#   perl find-engine.pl rest                              the functions that shuffle a list (they call the library's 100790770) and what
+#                                                         is still missing for the tick epochs, into mpfever-rest.txt
 #
 # The report: the build's UUID, which functions belong to which of the engine's units, who calls them, and the machine code of the
 # ones looked for. Nothing about the player, their savegames or their account.
 use strict; use warnings; no warnings 'portable';
 my $home = $ENV{HOME} || '.';
-my $draws = @ARGV && $ARGV[0] eq 'draws' ? shift @ARGV : '';
+my $draws = @ARGV && $ARGV[0] =~ /^(?:draws|rest)$/ ? shift @ARGV : ''; my $rest = $draws eq 'rest';
 my @DRAWS = (0x100790770, 0x100d209d4, 0x1025918b0, 0x1025f188c, 0x103a9d284, 0x103a96d64, 0x100cb3300, 0x100cdb474, 0x100a2b23c, 0x100d7c140, 0x100c2d1f0, 0x100c11120, 0x1000663a4, 0x100066260);
+@DRAWS = (0x1025918b0) if $rest;
+my $SHUFFLE = 0x100790770;
 my $game = $ARGV[0] || "$home/Library/Application Support/Steam/steamapps/common/Transport Fever 3/TransportFever3";
 my $out  = $ARGV[1] || "$home/Desktop/mpfever-" . ($draws || 'engine') . ".txt";
 my $MAXWORDS = 7000; my $TOTAL = 450000;
@@ -60,11 +64,16 @@ sub fend { my $i = shift; $i < $#fun ? $fun[$i + 1] : $end }
 if ($draws) {
     my (%done, $n); print "reading the code (a minute or so)...\n";
     my $put = sub { my ($i, $why) = @_; return if $i < 0 || $done{$i}++; my $z = fend($i) - $fun[$i]; printf $r "function %x size %x %s\n", $fun[$i], $z, $why; $n++;
-        if ($z > 80000) { print $r "  (left out)\n"; return }
+        if ($z > ($rest ? 200000 : 80000)) { print $r "  (left out)\n"; return }
         my @w = unpack('V*', at($text->{off} + $fun[$i] - $text->{addr}, $z)); while (my @l = splice(@w, 0, 12)) { print $r '  ', join(' ', map { sprintf '%08x', $_ } @l), "\n" } };
     $put->(idx($_), 'named') for @DRAWS;
     for (my $o = 0; $o < $text->{size}; $o += 1 << 22) {
         my $z = $text->{size} - $o; $z = 1 << 22 if $z > 1 << 22; my $d = at($text->{off} + $o, $z);      # movz wN,#48271
+        if ($rest) {
+            my $k = -1; for my $w (unpack('V*', $d)) { $k++; next unless ($w & 0xfc000000) == 0x94000000; my $im = $w & 0x3ffffff; $im -= 0x4000000 if $im & 0x2000000;
+                $put->(idx($text->{addr} + $o + 4 * $k), 'shuffles') if $text->{addr} + $o + 4 * ($k + $im) == $SHUFFLE }
+            next;
+        }
         while ($d =~ /[\xe0-\xff]\x91\x97\x52/g) { $put->(idx($text->{addr} + $o + $-[0]), 'draws') unless $-[0] & 3 }
     }
     print $r "end\n"; close $r or die "cannot write $out: $!\n";

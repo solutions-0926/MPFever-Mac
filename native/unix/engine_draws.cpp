@@ -1,0 +1,282 @@
+// Random numbers. The Mac and the Windows game have the same generator (minstd_rand: x*48271 mod 2^31-1) and the same seeds, but what a
+// draw makes of its numbers is the C++ library's: Microsoft's in the Windows game, Apple's in the Mac game. They differ in every
+// value, now and then in how many numbers a draw takes, and wholly in how a list is shuffled: each town, person and vehicle the
+// simulation draws for went its own way. The Windows game is what everybody else plays: here the Mac game's draws become
+// Microsoft's, read from the Windows game's code (build 40464). docs/NATIVE_INTEGRATION.md says how the places were matched.
+#include "lua_hook.h"
+#include "engine_code.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+#if defined(__aarch64__) || defined(__arm64__)
+// ---- Microsoft's draws. A state is the generator's last number g (1..2^31-2); a draw's raw number is g-1.
+static const uint32_t MOD = 0x7fffffff;
+static uint32_t Next(uint32_t& g) { return (g = (uint32_t)((uint64_t)g * 48271 % MOD)) - 1; }
+static uint32_t Before(uint32_t g) { return (uint32_t)((uint64_t)g * 1899818559 % MOD); }      // 48271 * 1899818559 = 1 mod 2^31-1
+// uniform_real_distribution<float>: 2^24 values of 127 numbers each, the rest is drawn again
+static const uint32_t FLOAT_MAX = 0x7effffff;
+static uint32_t Accept(uint32_t& g) { while (g - 1 > FLOAT_MAX) Next(g); return g - 1; }
+static float Turn(uint32_t raw) { return (float)(raw / 127) * 0x1p-24f; }
+// uniform_real_distribution<double>: 2^53 values of 511 pairs each
+static double Wide(uint32_t& g)
+{
+    for (;;) {
+        uint64_t low = Next(g), v = low + (uint64_t)Next(g) * (MOD - 1);
+        if (v >> 53 < 511) return (double)(v / 511) * 0x1p-53;
+    }
+}
+static uint32_t Bits(uint32_t& g) { uint32_t r; do r = Next(g); while (r > 0x3fffffff); return r; }
+// uniform_int_distribution: `values` of them (0: all there are of T). Microsoft's draws even where there is one value only.
+template <class T, class Twice> static T Whole(uint32_t& g, T values)
+{
+    T mask = 0;
+    int bits = 0;
+    do { mask = (T)(mask << 30 | 0x3fffffff); bits += 30; } while (mask < (T)(values - 1));
+    if (bits > (int)sizeof(T) * 8) bits = (int)sizeof(T) * 8;
+    auto raw = [&] { T r = 0; for (int i = 0; i < bits; i += 30) r = (T)(r << 30 | Bits(g)); return r; };
+    if (!values) return raw();
+    Twice p = (Twice)raw() * values;
+    if ((T)(p & mask) < values) {
+        T least = (T)((T)(mask - values + 1) % values);
+        while ((T)(p & mask) < least) p = (Twice)raw() * values;
+    }
+    return (T)(p >> bits);
+}
+// std::shuffle: from the second element on, each changes places with one up to itself
+static uint64_t Below(uint32_t& g, uint64_t n)
+{
+    for (;;) {
+        uint64_t r = 0, mask = 0;
+        do { r = r << 30 | Bits(g); mask = mask << 30 | 0x3fffffff; } while (mask < n - 1);
+        if (r / n < mask / n || mask % n == n - 1) return r % n;
+    }
+}
+static void Shuffle(uint8_t* first, uint8_t* end, size_t size, uint32_t& g)
+{
+    uint8_t t[64];
+    size_t n = (size_t)(end - first) / size;
+    for (size_t i = 1; i < n; i++) {
+        size_t k = (size_t)Below(g, i + 1);
+        if (k == i) continue;
+        memcpy(t, first + i * size, size); memcpy(first + i * size, first + k * size, size); memcpy(first + k * size, t, size);
+    }
+}
+
+// ---- Whole functions of the game replaced; they are called as before.
+struct Range { int32_t from, to; };
+static int32_t DrawInt(void*, uint32_t* g, const Range* r) { return (int32_t)((uint32_t)r->from + Whole<uint32_t, uint64_t>(*g, (uint32_t)r->to - (uint32_t)r->from + 1)); }
+static uint64_t DrawLong(uint32_t* g, uint64_t from, uint64_t to) { return from + Whole<uint64_t, unsigned __int128>(*g, to - from + 1); }
+extern "C" double mpf_log(double);                            // as the Windows module gives the Windows game
+// normal_distribution<double>: {mean, sigma, the second value kept, is there one}
+struct Normal { double mean, sigma, kept; uint8_t has; };
+static double DrawNormal(Normal* d, uint32_t* g, double mean, double sigma)
+{
+    double v;
+    if (d->has) { v = d->kept; d->has = 0; }
+    else {
+        double a, b, s;
+        do {
+            a = __builtin_fma(Wide(*g), 2, -1);
+            b = __builtin_fma(Wide(*g), 2, -1);
+            s = __builtin_fma(a, a, b * b);
+        } while (!(s < 1 && a != 0 && b != 0));
+        double f = __builtin_sqrt(-2 * mpf_log(s) / s);
+        d->kept = f * b; d->has = 1;
+        v = f * a;
+    }
+    return __builtin_fma(v, sigma, mean);
+}
+struct Whole1 { uint32_t at, size, sum; void* to; const char* what; };
+static const Whole1 WHOLE[] = {                                // the first two leave room for the ways to our code (ROOM)
+    { 0x40a9fc, 916, 0xb7089243, (void*)&DrawInt, "uniform_int_distribution<int>" },
+    { 0xfa5a54, 756, 0xf3286182, (void*)&DrawLong, "uniform_int_distribution<unsigned long>" },
+    { 0xa9dc14, 404, 0x13b8d649, (void*)&DrawNormal, "normal_distribution<double>" },
+};
+
+// ---- The other draws are part of the functions that need them. One instruction of each is replaced, a branch to our code:
+enum Kind : uint8_t {
+    DRAW,   // ucvtf s<to>,w<raw>,#31, the float made: the number is drawn again where Microsoft's library does
+    KEEP,   // str w<state>,[..], where the float is made in one of two ways the code goes on only: drawn again here ...
+    TURN,   // ... and made there
+    WIDE,   // fdiv d<to>,.., the last step of a double of two numbers
+    PAIR,   // fmul v<to>.2s,.., two floats at once
+    LANES,  // the first instruction of a std::shuffle: LandVehicleMoveSystem's (sorted first), TransportVehicleSystem's three
+    MIX_A, MIX_B, MIX_C,
+};
+struct Site { uint32_t at, is; Kind kind; int8_t raw, to, state, base; int16_t off; };      // the state's register and place in memory, -1 none, base 31 sp
+static const Site SITES[] = {
+    { 0xa84e10, 0x1e038500, DRAW, 8, 0, -1, 10, 0 }, { 0xa8d8e8, 0x1e038501, DRAW, 8, 1, 9, -1, 0 }, { 0xa9ca44, 0x1e038580, DRAW, 12, 0, 11, -1, 0 },
+    { 0xab58b8, 0x1e038500, DRAW, 8, 0, -1, -1, 0 }, { 0xad5124, 0x1e038520, DRAW, 9, 0, 8, 29, -252 }, { 0xad51b8, 0x1e038500, DRAW, 8, 0, -1, 29, -252 },
+    { 0xae34d8, 0x1e038561, DRAW, 11, 1, 9, -1, 0 }, { 0xae3520, 0x1e038524, DRAW, 9, 4, -1, 31, 412 }, { 0xae3720, 0x1e038540, DRAW, 10, 0, 8, -1, 0 },
+    { 0xae3758, 0x1e038500, DRAW, 8, 0, -1, 31, 412 }, { 0xaf0e1c, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xaf1098, 0x1e038520, DRAW, 9, 0, 8, -1, 0 },
+    { 0xaf16d0, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xaf1bb0, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xb10ee8, 0x1e038540, DRAW, 10, 0, 8, -1, 0 },
+    { 0xb10f28, 0x1e038501, DRAW, 8, 1, -1, -1, 0 }, { 0xb26120, 0x1e038502, DRAW, 8, 2, -1, 31, 372 }, { 0xb27930, 0x1e038500, DRAW, 8, 0, -1, 31, 372 },
+    { 0xb81854, 0x1e038500, DRAW, 8, 0, -1, 21, 376 }, { 0xbc0fd4, 0x1e038500, DRAW, 8, 0, -1, 31, 116 }, { 0xbc13b8, 0x1e038500, DRAW, 8, 0, -1, 31, 116 },
+    { 0xca1b38, 0xb9006fe8, KEEP, -1, -1, 8, 31, 108 }, { 0xca1b5c, 0x1e038501, TURN, 8, 1, -1, -1, 0 }, { 0xd4f5a8, 0x1e621821, WIDE, -1, 1, -1, 31, 208 },
+    { 0xd4fa04, 0x1e621821, WIDE, -1, 1, 20, -1, 0 }, { 0xd7212c, 0x1e038500, DRAW, 8, 0, -1, -1, 0 }, { 0xd721a8, 0x1e038500, DRAW, 8, 0, -1, -1, 0 },
+    { 0xd75520, 0xb90002b9, KEEP, -1, -1, 25, 21, 0 }, { 0xd75534, 0x1e038500, TURN, 8, 0, -1, -1, 0 }, { 0xd75df0, 0x1e038500, DRAW, 8, 0, -1, 22, 0 },
+    { 0xd76efc, 0x1e038500, DRAW, 8, 0, -1, 31, 396 }, { 0xd77388, 0x1e038500, DRAW, 8, 0, -1, 31, 396 }, { 0xd77e08, 0x1e038500, DRAW, 8, 0, -1, 31, 396 },
+    { 0xd78b9c, 0xb9000374, KEEP, -1, -1, 20, 27, 0 }, { 0xd78d40, 0x1e038501, TURN, 8, 1, -1, -1, 0 }, { 0xd79c5c, 0x1e038500, DRAW, 8, 0, -1, 31, 116 },
+    { 0xd7a494, 0x1e038500, DRAW, 8, 0, -1, 31, 116 }, { 0xd7ab64, 0x1e038500, DRAW, 8, 0, -1, 31, 116 }, { 0xd80e20, 0x1e038502, DRAW, 8, 2, -1, 11, 0 },
+    { 0xd83f04, 0x1e038502, DRAW, 8, 2, -1, 19, 0 }, { 0xd85fb0, 0x1e038500, DRAW, 8, 0, -1, 29, -196 }, { 0xd864a4, 0x1e038500, DRAW, 8, 0, -1, 29, -196 },
+    { 0xd86758, 0x1e038502, DRAW, 8, 2, -1, 29, -196 }, { 0xd869a0, 0x1e038502, DRAW, 8, 2, -1, 29, -196 }, { 0xd86c6c, 0x1e038500, DRAW, 8, 0, 19, 29, -196 },
+    { 0xd936d0, 0x1e038500, DRAW, 8, 0, -1, 31, 156 }, { 0xe1c158, 0x2e23dc42, PAIR, -1, 2, -1, 0, 0 }, { 0xe1c2ec, 0x2e21dc00, PAIR, -1, 0, -1, 20, 0 },
+    { 0xe1f2f8, 0x1e038540, DRAW, 10, 0, 9, -1, 0 }, { 0xe1f340, 0x1e038503, DRAW, 8, 3, -1, -1, 0 }, { 0xe35670, 0x1e038500, DRAW, 8, 0, -1, 31, 12 },
+    { 0xf5b718, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xf5b748, 0x1e038501, DRAW, 8, 1, 19, -1, 0 }, { 0xf5b78c, 0x1e038520, DRAW, 9, 0, 8, -1, 0 },
+    { 0xf5b7b8, 0x1e038501, DRAW, 8, 1, 23, -1, 0 }, { 0xf5ba48, 0x1e038500, DRAW, 8, 0, -1, -1, 0 }, { 0xf926d8, 0x1e038500, DRAW, 8, 0, -1, 31, 164 },
+    { 0xfa2228, 0xb900028b, KEEP, -1, -1, 11, 20, 0 }, { 0xfa2238, 0x1e038560, TURN, 11, 0, -1, -1, 0 }, { 0xfa45e0, 0x1e038522, DRAW, 9, 2, -1, 1, 0 },
+    { 0xfe6490, 0x1e038520, DRAW, 9, 0, 8, -1, 0 }, { 0xfe64bc, 0x1e038501, DRAW, 8, 1, -1, 31, 88 }, { 0x39cfe4c, 0x1e038500, DRAW, 8, 0, -1, 11, 0 },
+    { 0x39d0684, 0x1e038500, DRAW, 8, 0, -1, 11, 0 }, { 0x3ae22b8, 0x1e038501, DRAW, 8, 1, -1, -1, 0 }, { 0x4cc683c, 0x1e038502, DRAW, 8, 2, -1, 0, 0 },
+    { 0xcd4ce4, 0xd10006b6, LANES, -1, -1, -1, 31, 208 }, { 0xde9800, 0xd343fd08, MIX_A, -1, -1, -1, 31, 180 },
+    { 0xde9b1c, 0xd1000516, MIX_B, -1, -1, -1, 31, 180 }, { 0xde9d34, 0xd1000516, MIX_C, -1, -1, -1, 31, 180 },
+};
+static const size_t COUNT = sizeof(SITES) / sizeof(*SITES);
+// where the code goes on: after a shuffle behind its loop
+static uint32_t After(const Site& s)
+{
+    return s.kind == LANES ? 0xcd4d34 : s.kind == MIX_A ? 0xde9938 : s.kind == MIX_B ? 0xde9b6c : s.kind == MIX_C ? 0xde9d84 : s.at + 4;
+}
+// A branch reaches 128 MB, our library may be farther: the ways lie in the two functions no longer used, behind the jump at their
+// start. At ROOM[0] first the way to our library (four words), then for each place four: the two registers a call needs are put
+// away below the function's own 128 bytes, the call, the registers back, the branch back.
+static const struct { uint32_t at, words; } ROOM[] = { { 0x40a9fc + 16, 225 }, { 0xfa5a54 + 16, 185 } };
+static const size_t FIRST_ROOM = (225 - 4) / 4;
+static_assert(COUNT <= FIRST_ROOM + 185 / 4, "a way for every place");
+static uint32_t WayAt(size_t i) { return i < FIRST_ROOM ? ROOM[0].at + 16 + (uint32_t)i * 16 : ROOM[1].at + (uint32_t)(i - FIRST_ROOM) * 16; }
+static uint32_t Branch(uint32_t from, uint32_t to, uint32_t op) { return op | (((uint32_t)(to - from) >> 2) & 0x3ffffff); }
+static const uint8_t* g_code;
+
+// The vehicles that want track: {the record's index, how urgent}, sorted by their vehicle's id before the shuffle, as the Windows
+// module does (the list's own order is the order the vehicles were made known to this game in)
+struct Wants { int32_t index; float weight; };
+static void SortWants(Wants* a, Wants* b, uint64_t system)
+{
+    const uint8_t* records = At<const uint8_t*>(At<uint64_t>(system, 8));
+    auto id = [&](const Wants& w) { int32_t v; memcpy(&v, records + (int64_t)w.index * 20, 4); return v; };
+    for (size_t gap = (size_t)(b - a) / 2, n = (size_t)(b - a); gap; gap /= 2)                  // no memory needed
+        for (size_t i = gap; i < n; i++) {
+            Wants w = a[i];
+            int32_t at = id(w);
+            size_t k = i;
+            for (; k >= gap && id(a[k - gap]) > at; k -= gap) a[k] = a[k - gap];
+            a[k] = w;
+        }
+}
+static bool g_order;
+
+extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs* r)
+{
+    size_t at = (size_t)(r->x[30] - 8 - (uint64_t)(uintptr_t)g_code);
+    const Site& s = SITES[at >= ROOM[1].at && at < ROOM[1].at + 740 ? FIRST_ROOM + (at - ROOM[1].at) / 16 : (at - ROOM[0].at - 16) / 16];
+    uint64_t sp = (uint64_t)(uintptr_t)StackOf(r) + 160;
+    uint32_t* kept = s.base < 0 ? nullptr : &At<uint32_t>(s.base == 31 ? sp : r->x[s.base], (uint64_t)(int64_t)s.off);
+    auto put = [&](const void* v, size_t n) { memset(r->q[s.to], 0, 16); memcpy(r->q[s.to], v, n); };
+    switch (s.kind) {
+    case DRAW: {
+        uint32_t g = (uint32_t)r->x[s.raw] + 1, was = g;
+        float f = Turn(Accept(g));
+        put(&f, 4);
+        if (g == was) return;
+        r->x[s.raw] = g - 1;
+        if (s.state >= 0) r->x[s.state] = g;
+        if (kept) *kept = g;
+        return;
+    }
+    case KEEP: { uint32_t g = (uint32_t)r->x[s.state]; Accept(g); r->x[s.state] = g; *kept = g; return; }
+    case TURN: { float f = Turn((uint32_t)r->x[s.raw]); put(&f, 4); return; }
+    case WIDE: {
+        uint32_t g = Before(Before(kept ? *kept : (uint32_t)r->x[s.state]));
+        double d = Wide(g);
+        put(&d, 8);
+        if (s.state >= 0) r->x[s.state] = g;
+        if (kept) *kept = g;
+        return;
+    }
+    case PAIR: {
+        uint32_t g = Before(Before(*kept));
+        float f[2];
+        for (float& v : f) { Next(g); v = Turn(Accept(g)); }
+        put(f, 8);
+        *kept = g;
+        return;
+    }
+    case LANES: {
+        uint64_t first = At<uint64_t>(sp, 128), end = r->x[27];
+        if (g_order) SortWants((Wants*)(uintptr_t)first, (Wants*)(uintptr_t)end, r->x[26]);
+        Shuffle((uint8_t*)(uintptr_t)first, (uint8_t*)(uintptr_t)end, 8, *kept);
+        r->x[22] = 0; r->x[23] = r->x[24] = r->x[20];         // as the loop leaves them
+        return;
+    }
+    case MIX_A: Shuffle((uint8_t*)(uintptr_t)r->x[20], (uint8_t*)(uintptr_t)r->x[23], 56, *kept); r->x[21] = 0; r->x[24] = r->x[26] = r->x[9]; return;
+    case MIX_B: Shuffle((uint8_t*)(uintptr_t)r->x[26], (uint8_t*)(uintptr_t)r->x[19] + 4, 4, *kept); r->x[22] = 0; r->x[21] = r->x[24] = r->x[19]; return;
+    case MIX_C: Shuffle((uint8_t*)(uintptr_t)r->x[27], (uint8_t*)(uintptr_t)r->x[19] + 4, 4, *kept); r->x[22] = 0; r->x[24] = r->x[26] = r->x[19]; return;
+    }
+}
+extern "C" __attribute__((visibility("hidden"))) void mpfever_draw();
+__asm__(".text\n.p2align 2\n.globl " ASM_NAME(mpfever_draw) "\n" ASM_NAME(mpfever_draw) ":\n" SAVE_ALL "mov x0, sp\n bl " ASM_NAME(mpfever_draw_do) "\n" LOAD_ALL
+    "add sp, sp, #928\n ret\n");
+
+// ---- Everything or nothing
+static uint32_t* Code(const GameImage& g, uint32_t at) { return (uint32_t*)(uintptr_t)(g.base + at); }
+static uint32_t Sum(const uint8_t* p, size_t n) { uint32_t h = 0x811c9dc5; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x01000193; return h; }
+#ifndef KNOWN_SUM                                               // the test has no game
+#define KNOWN_SUM(w) (w).sum
+#endif
+static const char* Known(const GameImage& g)
+{
+    auto in = [&](uint32_t at, size_t n) { return g.base + at >= g.text && g.base + at + n <= g.text + g.textSize; };
+    for (const Whole1& w : WHOLE) {
+        if (!in(w.at, w.size)) return "outside the code";
+        if (Sum(g.base + w.at, w.size) != KNOWN_SUM(w)) return "the code there is another";
+    }
+    for (const Site& s : SITES) {
+        if (!in(s.at, 4)) return "outside the code";
+        if (*Code(g, s.at) != s.is) return "the code there is another";
+    }
+    return nullptr;
+}
+static const char* Change(const GameImage& g)
+{
+    static uint32_t was[3][229];
+    const size_t heads[] = { 4 + ROOM[0].words, 4 + ROOM[1].words, 4 };
+    int r = 0;
+    for (size_t k = 0; k < 3; k++) memcpy(was[k], Code(g, WHOLE[k].at), heads[k] * 4);
+    for (size_t k = 0; k < 3 && !r; k++) {
+        uint32_t w[229] = { 0x58000050, 0xd61f0200 };          // ldr x16,#8 ; br x16
+        uint64_t to = (uint64_t)(uintptr_t)WHOLE[k].to;
+        memcpy(w + 2, &to, 8);
+        size_t n = 4;
+        if (!k) { w[4] = 0x58000050; w[5] = 0xd61f0200; to = (uint64_t)(uintptr_t)&mpfever_draw; memcpy(w + 6, &to, 8); n = 8; }
+        for (size_t i = 0; i < COUNT; i++) {
+            if ((i < FIRST_ROOM ? 0u : 1u) != k) continue;
+            uint32_t at = WayAt(i);
+            w[n++] = 0xa9b67bf0;                               // stp x16,x30,[sp,#-160]!
+            w[n++] = Branch(at + 4, ROOM[0].at, 0x94000000);   // bl
+            w[n++] = 0xa8ca7bf0;                               // ldp x16,x30,[sp],#160
+            w[n++] = Branch(at + 12, After(SITES[i]), 0x14000000);
+        }
+        r = PlatformPatch(Code(g, WHOLE[k].at), w, n);
+    }
+    for (size_t i = 0; i < COUNT && !r; i++) {
+        uint32_t b = Branch(SITES[i].at, WayAt(i), 0x14000000);
+        r = PlatformPatch(Code(g, SITES[i].at), &b, 1);
+    }
+    if (!r) return nullptr;
+    for (const Site& s : SITES) if (*Code(g, s.at) != s.is) PlatformPatch(Code(g, s.at), &s.is, 1);
+    for (size_t k = 0; k < 3; k++) if (memcmp(was[k], Code(g, WHOLE[k].at), heads[k] * 4)) PlatformPatch(Code(g, WHOLE[k].at), was[k], heads[k]);
+    return "the system refused the change";
+}
+void FixDraws(const GameImage& g, void (*say)(const char*))
+{
+    char m[200];
+    const char *e = getenv("MPFEVER_NODRAWS"), *o = getenv("MPFEVER_NOORDER");
+    if (e && *e) { say("engine: random numbers: off (MPFEVER_NODRAWS)"); return; }
+    g_order = !(o && *o);
+    g_code = g.base;
+    const char* why = Known(g);
+    if (!why) why = Change(g);
+    if (why) snprintf(m, sizeof(m), "engine: random numbers: NOT fixed: %s", why);
+    else snprintf(m, sizeof(m), "engine: random numbers: as on Windows (%zu places, 3 functions)%s", COUNT, g_order ? "; vehicles in order" : "");
+    say(m);
+}
+#endif

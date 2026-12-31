@@ -7,5 +7,7 @@ void InstallLuaHook(const GameImage& g, void (*say)(const char*), void (*sayLate
 void FixLuaSeed(const GameImage& g, void (*say)(const char*));
 // The Windows module's changes of the engine that decide what a world becomes, in the builds known (engine_fixes.cpp).
 void FixEngine(const GameImage& g, void (*say)(const char*));
+// Called by FixEngine for the build known: the numbers the game's seeds give, as the Windows game's library makes them (engine_draws.cpp).
+void FixDraws(const GameImage& g, void (*say)(const char*));
 // Writes code over code: 0 done, else the system's error (platform_*.cpp)
 int PlatformPatch(void* at, const uint32_t* words, size_t count);
