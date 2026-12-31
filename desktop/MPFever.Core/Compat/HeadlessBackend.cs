@@ -28,7 +28,7 @@ namespace System.Windows.Forms
             {
                 if (!queue.TryTake(out var a, 200)) continue;
                 try { a(); }
-                catch (Exception e) { Console.Error.WriteLine("error: " + e); }
+                catch (Exception e) { MPFever.Log.Err("error: " + e); }
             }
             uiThread = 0;
         }
