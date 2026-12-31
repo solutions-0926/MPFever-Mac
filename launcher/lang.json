@@ -28445,6 +28445,19 @@
       "zh-CN": "Proton 需要“Steam Linux Runtime”（Steam 应用 {0}），但缺失：请从 Steam 启动一次游戏。",
       "zh-TW": "Proton 需要「Steam Linux Runtime」（Steam 應用程式 {0}），但缺少：請從 Steam 啟動一次遊戲。"
     },
+    "The system did not load MPFever's native library into the game: the game runs without it.": {
+      "de": "Das System hat die native Bibliothek von MPFever nicht ins Spiel geladen: Das Spiel läuft ohne sie.",
+      "es": "El sistema no cargó la biblioteca nativa de MPFever en el juego: el juego funciona sin ella.",
+      "it": "Il sistema non ha caricato la libreria nativa di MPFever nel gioco: il gioco funziona senza.",
+      "nl": "Het systeem heeft de native bibliotheek van MPFever niet in het spel geladen: het spel draait zonder.",
+      "pl": "System nie wczytał natywnej biblioteki MPFever do gry: gra działa bez niej.",
+      "pt-BR": "O sistema não carregou a biblioteca nativa do MPFever no jogo: o jogo roda sem ela.",
+      "ru": "Система не загрузила нативную библиотеку MPFever в игру: игра работает без неё.",
+      "ja": "システムがMPFeverのネイティブライブラリをゲームに読み込みませんでした。ゲームはそれなしで動作します。",
+      "ko": "시스템이 MPFever 네이티브 라이브러리를 게임에 불러오지 않았습니다. 게임은 라이브러리 없이 실행됩니다.",
+      "zh-CN": "系统没有将 MPFever 的原生库加载到游戏中：游戏在没有它的情况下运行。",
+      "zh-TW": "系統沒有將 MPFever 的原生程式庫載入遊戲：遊戲在沒有它的情況下執行。"
+    },
     "This is the native version of the game. It does not compute as the Windows version does, and MPFever's native module has no checked addresses for it yet: experimental, and only with players who have the same native version. To play with Windows, choose Proton in Steam (Properties > Compatibility).": {
       "de": "Das ist die native Version des Spiels. Sie rechnet nicht wie die Windows-Version, und das native Modul von MPFever hat für sie noch keine geprüften Adressen: experimentell und nur mit Spielern, die dieselbe native Version haben. Um mit Windows zu spielen, wähle Proton in Steam (Eigenschaften > Kompatibilität).",
       "es": "Esta es la versión nativa del juego. No calcula como la de Windows, y el módulo nativo de MPFever aún no tiene direcciones verificadas para ella: experimental y solo con jugadores que tengan la misma versión nativa. Para jugar con Windows, elige Proton en Steam (Propiedades > Compatibilidad).",
