@@ -11,9 +11,15 @@
 #include <winhttp.h>
 #else
 #include <dlfcn.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #endif
 typedef unsigned long long u64;
+#if defined(_WIN32)
+// The Windows module reads a few places of the engine before it compares them with what it knows (PatchScriptPool): the image has
+// to be as large as the game's.
+__declspec(dllexport) char asLargeAsTheGame[96 << 20];
+#endif
 
 #define ONE(X) X(sin) X(cos) X(tan) X(asin) X(acos) X(atan) X(sinh) X(cosh) X(tanh) X(exp) X(exp2) X(log) X(log2) X(log10)
 #define ONEF(X) X(sinf) X(cosf) X(tanf) X(asinf) X(acosf) X(atanf) X(tanhf) X(expf) X(exp2f) X(logf) X(log2f) X(log10f)
@@ -33,6 +39,18 @@ TWO(D)
 TWOF(D)
 #undef D
 }
+
+#if !defined(_WIN32)
+// places for the signature test: one that is there once, one twice (never run)
+#if defined(__APPLE__)
+__asm__(".section __TEXT,__text\n");
+#else
+__asm__(".text\n");
+#endif
+__asm__(".byte 0xd6,0x4d,0x50,0x46,0x01,0x4f,0x4e,0x43,0x45,0x91,0x5a,0x33\n"
+        ".byte 0xd6,0x4d,0x50,0x46,0x02,0x54,0x57,0x4f,0x58,0x91,0x5a,0x34\n"
+        ".byte 0xd6,0x4d,0x50,0x46,0x02,0x54,0x57,0x4f,0x58,0x91,0x5a,0x34\n");
+#endif
 
 static u64 seed;
 static u64 Next() { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return seed; }
@@ -64,8 +82,34 @@ static void Begin(const char* n) { h = 14695981039346656037ULL; seed = 881726454
 static void End(const char* n) { printf("%-7s %016llx\n", n, h); }
 enum { N = 60000 };
 
+#if !defined(_WIN32)
+// --seed: macOS on ARM64, the module's change of Lua's seed (platform_macos.cpp) on a piece of memory laid out as the game's code there
+static int Seed()
+{
+    int (*f)(const unsigned char*, size_t) = (int (*)(const unsigned char*, size_t))dlsym(RTLD_DEFAULT, "mpfever_test_luaseed");
+    if (!f) { printf("seed: not in this module\n"); return 0; }
+    const size_t size = 0x3f90000, at = 0x3f833fc;
+    unsigned char* m = (unsigned char*)mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (m == (unsigned char*)MAP_FAILED) return 1;
+    unsigned w[3] = { 0x52800401u, 0x94000113u, 0xb9012260u };
+    memcpy(m + at - 4, w, 12);
+    int other = f(m, size);                                    // another distance of the call: another build
+    bool same = !memcmp(m + at - 4, w, 12);
+    w[1] = 0x94000112u;
+    memcpy(m + at - 4, w, 12);
+    int shortOne = f(m, at), done = f(m, size), again = f(m, size);
+    unsigned now[3]; memcpy(now, m + at - 4, 12);
+    printf("seed: other %d %s, short %d, done %d %s, again %d\n", other, same ? "unchanged" : "CHANGED", shortOne, done,
+        now[0] == w[0] && now[1] == 0x5288ca00u && now[2] == w[2] ? "right" : "WRONG", again);
+    return 0;
+}
+#endif
+
 int main(int argc, char** argv)
 {
+#if !defined(_WIN32)
+    if (argc > 1 && !strcmp(argv[1], "--seed")) return Seed();
+#endif
 #define R(n) { double (*volatile f)(double) = n; Begin(#n); for (int i = 0; i < N; i++) Eat(f(In(i))); End(#n); }
     ONE(R)
 #undef R

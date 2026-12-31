@@ -34,4 +34,20 @@ namespace MPFever
     {
         public static int OtherGamesRunning(int exceptPid) => 0;
     }
+
+    // the launcher's folders (Shell.cs): the relay has its own settings
+    static class Shell
+    {
+        public static string ProgramDir => AppContext.BaseDirectory;
+        public static string DataDir => AppContext.BaseDirectory;
+        public static string ProgramForGame => "";
+    }
+
+    // which simulation a game has (Sim.cs): the relay starts none, its self-test's players are those of the Windows build
+    static class Sim
+    {
+        public const string Windows = "win-x64";
+        public static string Field => "";
+        public static string Of(Dictionary<object, object> t) => t != null && t.TryGetValue("sim", out var v) && v is string s && s != "" ? s : Windows;
+    }
 }

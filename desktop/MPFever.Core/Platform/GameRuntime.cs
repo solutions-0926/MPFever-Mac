@@ -27,8 +27,7 @@ namespace MPFever
 
         public bool WindowsGame => Build == GameBuild.Windows;
         /// <summary>The simulation of this game, told to the host when joining: only players with the same can play together.</summary>
-        public string Sim => Build == GameBuild.Linux ? "linux-" + Arch : Build == GameBuild.Mac ? "macos-" + Arch : MPFever.Sim.Windows;
-        static string Arch => Shell.IsArm64 ? "arm64" : "x64";
+        public string Sim => Build == GameBuild.Linux ? "linux-" + GameFiles.ArchOf(Exe) : Build == GameBuild.Mac ? "macos-" + GameFiles.ArchOf(Exe) : MPFever.Sim.Windows;
 
         static GameRuntime last;
         static readonly object gate = new object();
@@ -65,6 +64,8 @@ namespace MPFever
             {
                 Kind = "native";
                 Program = Exe;
+                // (started without Steam, the Mac game stops with "User Profile Creation Failed" unless told its number)
+                Env["SteamAppId"] = Env["SteamGameId"] = GameInstall.AppId;
                 if (SteamCommand.Given && SteamCommand.IsFor(GameDir)) { Kind = "steam"; Program = SteamCommand.Program; Before.AddRange(SteamCommand.BeforeExe(Exe)); }
                 return;
             }
@@ -114,7 +115,7 @@ namespace MPFever
                 Problem = L.T("CrossOver est introuvable dans Applications.", "CrossOver was not found in Applications.");
                 return;
             }
-            var sys = Shell.Which("wine64") ?? Shell.Which("wine");
+            var sys = (Shell.IsMac ? Bottles.WineFor(pfx ?? around, Shell.Home) : null) ?? Shell.Which("wine64") ?? Shell.Which("wine");
             if (sys != null) { Wine(sys, pfx ?? around ?? Path.Combine(Shell.Home, ".wine")); return; }
             Problem = L.T("La version Windows du jeu a besoin de Wine ou de Proton : aucun n'a été trouvé. Indiquez-le dans mpfever_settings.txt (winebin=, wineprefix=).",
                           "The Windows version of the game needs Wine or Proton: none was found. Name it in mpfever_settings.txt (winebin=, wineprefix=).");
@@ -133,6 +134,7 @@ namespace MPFever
             Kind = "wine"; Program = bin;
             Prefix = new WinePrefix(prefix);
             Env["WINEPREFIX"] = prefix;
+            if (Shell.IsMac) Bottles.Variables(Env, prefix);
         }
 
         void CrossOver(string bin, string bottle)
@@ -140,6 +142,7 @@ namespace MPFever
             Kind = "crossover"; Program = bin;
             if (string.IsNullOrEmpty(bottle)) bottle = "Steam";
             Before.Add("--bottle"); Before.Add(bottle);
+            Bottles.Variables(Env, null);
             Prefix = new WinePrefix(Path.Combine(Shell.Home, "Library", "Application Support", "CrossOver", "Bottles", bottle));
         }
 
@@ -219,6 +222,7 @@ namespace MPFever
             {
                 env.Remove("MPFEVER_SIGS");
                 NativeLibrary.Preload(env);
+                NativeLibrary.Watch(sessionDir);
             }
             Log.W("Starting (" + Kind + "): " + psi.FileName + " " + string.Join(" ", psi.ArgumentList));
         }
@@ -253,6 +257,7 @@ namespace MPFever
             if (Exe == null) return;
             if (Problem != null) { Log.Err(Problem); return; }
             Log.W("The game is started with: " + Kind + " (" + Program + ")");
+            Bottles.StartSteam(this);
             if (!WindowsGame)
                 Log.Warn(L.T("C'est la version native du jeu. Elle ne calcule pas comme la version Windows, et le module natif de MPFever n'a pas encore d'adresses vérifiées pour elle : expérimental, et seulement avec des joueurs qui ont la même version native. Pour jouer avec Windows, choisissez Proton dans Steam (Propriétés > Compatibilité).",
                              "This is the native version of the game. It does not compute as the Windows version does, and MPFever's native module has no checked addresses for it yet: experimental, and only with players who have the same native version. To play with Windows, choose Proton in Steam (Properties > Compatibility)."));
@@ -312,6 +317,25 @@ namespace MPFever
             var had = env[name];
             env[name] = string.IsNullOrEmpty(had) ? File_ : had + ":" + File_;
             Status = "asked";
+        }
+
+        /// <summary>Whether the library said that it is in the game (native.log), some seconds after its start: macOS leaves it out
+        /// without a word when the game is signed with the Hardened Runtime.</summary>
+        internal static void Watch(string sessionDir) { if (Status == "asked") System.Threading.Tasks.Task.Run(async () =>
+        {
+            for (int i = 0; i < 40 && !Loaded(sessionDir); i++) await System.Threading.Tasks.Task.Delay(1000);
+            Status = Loaded(sessionDir) ? "loaded" : "not loaded";
+            if (Status == "loaded") Log.W("Native library: in the game");
+            else Log.Warn(L.T("Le système n'a pas chargé la bibliothèque native de MPFever dans le jeu : le jeu tourne sans elle.", "The system did not load MPFever's native library into the game: the game runs without it."));
+        }); }
+        internal static bool Loaded(string sessionDir)
+        {
+            try
+            {
+                using (var f = new StreamReader(new FileStream(Path.Combine(sessionDir, "native.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
+                    return f.ReadToEnd().Contains("mpfever_native unix ");
+            }
+            catch { return false; }
         }
     }
 
