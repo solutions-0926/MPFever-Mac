@@ -48,7 +48,7 @@ This library itself has not been loaded into the real Mac game; the facts above 
 Lockstep needs the same bits on every PC, and `pow`, `exp`, `sin` differ in their last digit between C libraries (on Linux also
 between processors: glibc chooses versions with fused multiply-add). `native/mpf_math.cpp` (fdlibm's algorithms, double-double
 `pow`) is compiled for every platform without contraction (`-ffp-contract=off`), so each operation is one IEEE 754 operation on
-x86-64 and ARM64. `native/tests/math_golden.txt` holds the hashes of 32 functions over 60,000 inputs each, which all builds must give.
+x86-64 and ARM64. `native/tests/math_golden.txt` holds the hashes of 31 functions over 60,000 inputs each, which all builds must give.
 
 What the game's compiler inlined or linked statically cannot be reached by names. The replacement narrows the differences between two
 Linux PCs; it does not make a native game compute like the Windows one.
