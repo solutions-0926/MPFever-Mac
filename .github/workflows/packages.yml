@@ -166,6 +166,17 @@ jobs:
             macOS-*) scripts/build-macos.sh "${PACKAGE#macOS-}" --window --windows-zip "$zip" --out packages 2>&1 | tee build.log ;;
           esac
 
+      # (the packed program itself, under Wine, with a stand-in for the game: tests/test_linux_server.py says what that proves)
+      - name: Dedicated server with a stand-in for the game
+        if: runner.os == 'Linux'
+        run: |
+          set -o pipefail
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf packages/MPFever-Linux-x64.tar.gz -C "$RUNNER_TEMP/unpacked"
+          export MPFEVER_BIN=$(find "$RUNNER_TEMP/unpacked" -maxdepth 2 -type f -name MPFever)
+          python3 tests/test_linux_server.py 2>&1 | tee -a build.log
+          ! grep -q "NOT RUN" build.log
+
       # (what failed, as an annotation of the run: readable without signing in, unlike the log)
       - name: Why it failed
         if: failure()
