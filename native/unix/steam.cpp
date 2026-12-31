@@ -198,8 +198,8 @@ static void* SteamThread(void*)
     Get(F.clearPresence, "SteamAPI_ISteamFriends_ClearRichPresence");
     Get(F.inviteWindow, "SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialogConnectString");
     Get(F.overlay, "SteamAPI_ISteamUtils_IsOverlayEnabled");
-    bool list = Get(F.invite, "SteamAPI_ISteamFriends_InviteUserToGame") & Get(F.count, "SteamAPI_ISteamFriends_GetFriendCount") & Get(F.at, "SteamAPI_ISteamFriends_GetFriendByIndex")
-        & Get(F.name, "SteamAPI_ISteamFriends_GetFriendPersonaName") & Get(F.state, "SteamAPI_ISteamFriends_GetFriendPersonaState");
+    bool list = Get(F.invite, "SteamAPI_ISteamFriends_InviteUserToGame") && Get(F.count, "SteamAPI_ISteamFriends_GetFriendCount") && Get(F.at, "SteamAPI_ISteamFriends_GetFriendByIndex")
+        && Get(F.name, "SteamAPI_ISteamFriends_GetFriendPersonaName") && Get(F.state, "SteamAPI_ISteamFriends_GetFriendPersonaState");
     void (*reg)(void*, int) = nullptr;
     uint64_t (*getId)(void*);
     uint64_t sid = 0;
