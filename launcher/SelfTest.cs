@@ -2860,10 +2860,14 @@ owhere-" + Guid.NewGuid().ToString("N")) == null, "  no folder: none");
                     for (int i = 0; i < 20; i++) System.Threading.Thread.Sleep(5);
                     return sw.Elapsed.TotalMilliseconds / 20;
                 }
-                double avg = Five();
 #if MPF_CROSS
-                // (a shared virtual machine may be busy elsewhere for a moment: measured again, each one said)
-                for (int k = 0; k < 4 && avg >= 10; k++) { Log.W("  timer: " + avg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms, measured again"); System.Threading.Thread.Sleep(500); avg = Five(); }
+                // (on a Mac the time is that of the links' own thread, see MacActivity.LinkThread)
+                double avg = 0;
+                var link = new System.Threading.Thread(() => { MacActivity.LinkThread(); avg = Five(); });
+                link.Start(); link.Join();
+                if (Shell.IsMac) Log.W("  timer: a usual thread's Thread.Sleep(5) lasts " + Five().ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms on this Mac");
+#else
+                double avg = Five();
 #endif
                 if (on) FineTimer.End();
                 Check(avg < 10, "timer: Thread.Sleep(5) lasts " + avg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms (15.6 with the system's timer)");
