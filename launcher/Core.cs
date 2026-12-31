@@ -2680,7 +2680,11 @@ namespace MPFever
         {
             if (!DiagOn()) return;
             foreach (var kv in new[] { ("MPFEVER_FREEQLOG", "1"), ("MPFEVER_SDUMP", "all"), ("MPFEVER_STEPLOG", "1") })
+#if MPF_CROSS
+                if (!env.ContainsKey(kv.Item1) || string.IsNullOrEmpty(env[kv.Item1])) env[kv.Item1] = kv.Item2;   // (.NET throws for a variable that is not set)
+#else
                 if (string.IsNullOrEmpty(env[kv.Item1])) env[kv.Item1] = kv.Item2;
+#endif
         }
 
         /// <summary>(0.6.4) Windows 11's Smart App Control (Defender's "Intelligent App Control"): 0 off, 1 on, 2 evaluation, -1

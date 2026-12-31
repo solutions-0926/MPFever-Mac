@@ -19,11 +19,11 @@ namespace MPFever
         public sealed class ConfigError : Exception { public ConfigError(string m) : base(m) { } }
 
         /// <summary>The settings of a server.json: those of mpfever_server.properties under the same names ("max-players" or
-        /// "maxPlayers"), and the five of the machine below.</summary>
+        /// "maxPlayers"), and those of the machine below.</summary>
         public sealed class Settings
         {
             public ServerConfig Server = new ServerConfig();
-            public string GameDir, SteamDir, WineBin, WinePrefix, Start = "headless";
+            public string GameDir, SteamDir, SaveDir, WineBin, WinePrefix, Start = "headless";
         }
 
         internal static string Kebab(string key)
@@ -53,14 +53,22 @@ namespace MPFever
                 switch (Kebab(kv.Key))
                 {
                     case "game-dir": s.GameDir = Full(file, v); break;
-                    case "steam-dir": s.SteamDir = Full(file, v); break;
+                    case "steam-dir": s.SteamDir = Dir(file, v, kv.Key, wrong); break;
+                    case "save-dir": s.SaveDir = Dir(file, v, kv.Key, wrong); break;
                     case "wine-bin": s.WineBin = Full(file, v); break;
                     case "wine-prefix": s.WinePrefix = Full(file, v); break;
                     case "start":
                         if (v != "headless" && v != "display" && v != "no") wrong.Add("start: \"headless\", \"display\" or \"no\", not \"" + v + "\"");
                         s.Start = v; break;
                     case "password-file":
-                        try { s.Server.Password = File.ReadAllText(Full(file, v)).Trim(); } catch (Exception e) { wrong.Add("password-file: " + e.Message); }
+                        if (v == "") break;
+                        try
+                        {
+                            s.Server.Password = File.ReadAllText(Full(file, v)).Trim();
+                            // (an empty file is a mistake: the server would let everybody in)
+                            if (s.Server.Password == "") wrong.Add(kv.Key + ": " + Full(file, v) + " is empty");
+                        }
+                        catch (Exception e) { wrong.Add(kv.Key + ": " + e.Message); }
                         break;
                     default:
                         var key = Kebab(kv.Key);
@@ -73,6 +81,13 @@ namespace MPFever
             if (s.Server.World == "") wrong.Add("world: the savegame to host is required");
             if (wrong.Count > 0) throw new ConfigError(file + ":\n  " + string.Join("\n  ", wrong));
             return s;
+        }
+        /// <summary>A folder that must exist (one that does not would be replaced by the usual ones without a word).</summary>
+        static string Dir(string file, string v, string key, List<string> wrong)
+        {
+            var d = Full(file, v);
+            if (d != null && !Directory.Exists(d)) wrong.Add(key + ": no folder " + d);
+            return d;
         }
         static string Full(string file, string p) => p == "" ? null : Path.GetFullPath(p.StartsWith("~/", StringComparison.Ordinal) ? Path.Combine(Shell.Home, p.Substring(2)) : p, Path.GetDirectoryName(Path.GetFullPath(file)));
 
@@ -95,13 +110,13 @@ namespace MPFever
                 var s = Read(config);
                 keep.Add("--config"); keep.Add(config);
                 void Env(string k, string v) { if (!string.IsNullOrEmpty(v)) Environment.SetEnvironmentVariable(k, v); }
-                Env("MPFEVER_GAMEDIR", s.GameDir); Env("MPFEVER_STEAMPATH", s.SteamDir); Env("MPFEVER_WINEBIN", s.WineBin); Env("MPFEVER_WINEPREFIX", s.WinePrefix);
+                Env("MPFEVER_GAMEDIR", s.GameDir); Env("MPFEVER_STEAMPATH", s.SteamDir); if (s.SaveDir != null) GameInstall.AddGameSaveDirs(new[] { s.SaveDir }); Env("MPFEVER_WINEBIN", s.WineBin); Env("MPFEVER_WINEPREFIX", s.WinePrefix);
                 start = start ?? s.Start;
                 // (the launcher's server reads its own format: written from the JSON at each start, for this user only: it has the password)
                 var made = Path.Combine(Shell.DataDir, "server-" + new string(Path.GetFileNameWithoutExtension(config).Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').ToArray()) + ".generated.properties");
-                using (var f = new FileStream(made, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
+                File.Delete(made);
+                using (var f = new FileStream(made, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
                     f.Write(Encoding.UTF8.GetBytes("# Written by MPFever from " + config + " at each start: change that file, not this one.\r\n" + s.Server.Text()));
-                File.SetUnixFileMode(made, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 ServerConfig.PathOverride = made;
             }
             if (start != null && !l.Contains("--server-start") && !l.Contains("--server-idle"))
@@ -125,48 +140,115 @@ namespace MPFever
         {
             code = 0;
             if (!starts) return null;
+            var asked = Environment.GetEnvironmentVariable("MPFEVER_GAMEDIR");
+            if (!string.IsNullOrEmpty(asked) && !GameInstall.IsGameDir(asked)) { code = 3; return "no Transport Fever 3 in " + asked + " (\"gameDir\")"; }   // (never another copy than the one written)
             var rt = GameRuntime.Current;
             if (rt.Exe == null) { code = 3; return "Transport Fever 3 was not found: install it, or give its folder (\"gameDir\"). A dedicated server runs the real game; to pass on a session another computer hosts, use the relay instead (relay/, docs/RELAY.md)."; }
             if (rt.Problem != null) { code = 4; return rt.Problem; }
             return null;
         }
 
+        /// <summary>This process is a server without a window: nobody can click, and what started it (systemd, a script) reads its exit code.</summary>
+        internal static bool Running { get; private set; }
+        /// <summary>What Run returns when the server closes (0: stopped as asked, the world saved).</summary>
+        internal static int ExitCode;
+        static bool ownX;
+        static Process x;
+        static volatile bool ended;
+        static readonly List<string> sessions = new List<string>();
+
         /// <summary>The server without a window. Exit codes: 0 stopped as asked, 1 an error, 2 bad settings, 3 no game, 4 the game
         /// cannot be started (Proton, Wine), 5 no X server.</summary>
         public static int Run(string[] args)
         {
+            // (a service has no LANG: the names of worlds and players would be written with question marks)
+            try { Console.OutputEncoding = new UTF8Encoding(false); } catch { }
             Log.Line += l => { try { Console.WriteLine(l); } catch { } };
             HeadlessBackend.Unanswered = (text, answer) => Log.Warn("(" + answer + ") " + text);
             bool starts = args.Contains("--server-start");
-            Log.Init(Path.Combine(Shell.DataDir, "logs"));
-            var why = Missing(starts, out int code);
-            if (why != null) { Console.Error.WriteLine("MPFever: " + why); return code; }
-            Process x = null;
-            if (starts && !Shell.IsMac && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")))
+            int Refuse(int with, string why)
             {
-                x = Xvfb(out var disp);
-                if (x == null) { Console.Error.WriteLine("MPFever: the game opens a window even when it draws nothing: it needs an X server. Install Xvfb (apt install xvfb), or set DISPLAY."); return 5; }
-                Environment.SetEnvironmentVariable("DISPLAY", disp);
-                Log.W("Xvfb " + disp + " (pid " + x.Id + ")");
+                Log.Init(Path.Combine(Shell.DataDir, "logs"));
+                Log.Err("MPFever: " + why);
+                Console.Error.WriteLine("MPFever: " + why);
+                return with;
             }
+            var problem = Missing(starts, out int code);
+            if (problem != null) return Refuse(code, problem);
+            Running = true;
+            ownX = !Shell.IsMac && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"));
+            if (starts && !HasX()) return Refuse(5, NoX);
             int asked = 0;
             void Stop(string signal)
             {
                 int n = Interlocked.Increment(ref asked);
                 Log.W(signal + (n == 1 ? ": the world is saved, then the server stops" : ": still stopping (" + n + ")"));
-                Command("exit");
+                if (n == 1) Command("exit");
             }
             var regs = new List<PosixSignalRegistration>();
             foreach (var s in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP })
                 regs.Add(PosixSignalRegistration.Create(s, c => { c.Cancel = true; Stop(s.ToString()); }));
-            if (!Console.IsInputRedirected || Environment.GetEnvironmentVariable("MPFEVER_STDIN") == "1")
-                new Thread(() => { string l; while ((l = Console.ReadLine()) != null) if (l.Trim() != "") Command(l.Trim()); }) { IsBackground = true, Name = "Console" }.Start();
-            try { return Program.Main(args); }
+            // (a terminal, a pipe or a FIFO; at its end - /dev/null, a service - the server goes on without it)
+            new Thread(() => { try { string l; while ((l = Console.ReadLine()) != null) if (l.Trim() != "") Command(l.Trim()); } catch { } }) { IsBackground = true, Name = "Console" }.Start();
+            try
+            {
+                int r = Program.Main(args);
+                return ExitCode != 0 ? ExitCode : r;
+            }
+            catch (Exception e) { Log.Err("the server cannot go on: " + e); return 1; }
             finally
             {
                 foreach (var r in regs) r.Dispose();
+                // nothing of this server stays: a game started while it was closing, what Wine leaves behind, the X server
+                string[] mine; lock (sessions) { ended = true; mine = sessions.ToArray(); }
+                foreach (var d in mine) GameProcesses.Kill(null, d);
                 if (x != null) try { x.Kill(); x.WaitForExit(3000); } catch { }
             }
+        }
+
+        const string NoX = "the game opens a window even when it draws nothing: it needs an X server. Install Xvfb (apt install xvfb), or set DISPLAY.";
+
+        /// <summary>The X server is there: the one of DISPLAY, or an Xvfb of this server (started again when it died).</summary>
+        static bool HasX()
+        {
+            if (!ownX || (x != null && !x.HasExited)) return true;
+            x = Xvfb(out var disp);
+            if (x == null) return false;
+            Environment.SetEnvironmentVariable("DISPLAY", disp);
+            Log.W("Xvfb " + disp + " (pid " + x.Id + ")");
+            return true;
+        }
+
+        /// <summary>The start of the game by a server without a window (GameRuntime.Apply): its X server, and a session of its own
+        /// for the terminal (Ctrl+C goes to every process of the terminal's group: the game would close before the world is saved).</summary>
+        internal static void BeforeGame(ProcessStartInfo psi, string kind, string sessionDir)
+        {
+            if (!Running) return;
+            lock (sessions)
+            {
+                if (ended) throw new InvalidOperationException("the server is closed");
+                sessions.Add(sessionDir);
+            }
+            if (!HasX()) throw new InvalidOperationException(NoX);
+            if (ownX) psi.EnvironmentVariables["DISPLAY"] = Environment.GetEnvironmentVariable("DISPLAY");
+            // (a new prefix asks in a window whether to install Mono and Gecko, which nobody can answer; the game uses neither)
+            if (kind == "wine")
+            {
+                // (Wine makes the prefix, not the folders above it)
+                if (GameRuntime.Value(psi.EnvironmentVariables, "WINEPREFIX") is string prefix) Directory.CreateDirectory(prefix);
+                var o = GameRuntime.Value(psi.EnvironmentVariables, "WINEDLLOVERRIDES") ?? "";
+                if (o.IndexOf("mscoree", StringComparison.OrdinalIgnoreCase) < 0) psi.EnvironmentVariables["WINEDLLOVERRIDES"] = "mscoree,mshtml=;" + o;
+            }
+            Alone(psi);
+        }
+
+        /// <summary>The program in a session of its own (setsid runs it in its own place: same process, same exit code).</summary>
+        static void Alone(ProcessStartInfo psi)
+        {
+            var setsid = Shell.Which("setsid");
+            if (setsid == null) return;
+            psi.ArgumentList.Insert(0, psi.FileName);
+            psi.FileName = setsid;
         }
 
         /// <summary>A console command, once the server's window (which nobody sees) is there.</summary>
@@ -189,11 +271,16 @@ namespace MPFever
             display = null;
             var bin = Shell.Which("Xvfb");
             if (bin == null) return null;
-            var psi = new ProcessStartInfo(bin) { UseShellExecute = false, RedirectStandardOutput = true };
+            var psi = new ProcessStartInfo(bin) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
             foreach (var a in new[] { "-displayfd", "1", "-screen", "0", "1024x768x24", "-nolisten", "tcp" }) psi.ArgumentList.Add(a);
+            Alone(psi);
             var p = Process.Start(psi);
+            // (its keyboard compiler's twenty warnings at every start: said only when it fails)
+            var said = new StringBuilder();
+            p.ErrorDataReceived += (s, e) => { lock (said) if (e.Data != null && said.Length < 4000) said.AppendLine(e.Data); };
+            p.BeginErrorReadLine();
             var line = p.StandardOutput.ReadLineAsync();
-            if (!line.Wait(10000) || string.IsNullOrWhiteSpace(line.Result)) { try { p.Kill(); } catch { } return null; }
+            if (!line.Wait(10000) || string.IsNullOrWhiteSpace(line.Result)) { try { p.Kill(); } catch { } lock (said) Log.Err("Xvfb: " + said); return null; }
             display = ":" + line.Result.Trim();
             return p;
         }

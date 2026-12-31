@@ -205,18 +205,20 @@ namespace MPFever
             var env = psi.EnvironmentVariables;
             foreach (var kv in Env) env[kv.Key] = kv.Value;
             foreach (var k in new[] { "MADEIRA_STEAM_HOST_ARGUMENTS", "MADEIRA_STEAM_HOST_LAUNCH" }) env.Remove(k);
+            // (Ubuntu 24.04's Wine 9.0 aborts at once, "free(): invalid pointer", when TMPDIR is set; the game has its own TEMP)
+            if (Kind == "wine") env.Remove("TMPDIR");
             if (WindowsGame)
             {
                 env["MPFEVER_DIR"] = Prefix != null ? Prefix.ToWindows(sessionDir) : GameInstall.WinPath(sessionDir);
                 // (copied into the session's folder, which the game sees whatever its container)
-                var sigs = env["MPFEVER_SIGS"];
+                var sigs = Value(env, "MPFEVER_SIGS");
                 if (!string.IsNullOrEmpty(sigs) && File.Exists(sigs))
                 {
                     var copy = Path.Combine(sessionDir, "mpfever_sigs.txt");
                     File.Copy(sigs, copy, true);
                     env["MPFEVER_SIGS"] = Prefix != null ? Prefix.ToWindows(copy) : GameInstall.WinPath(copy);
                 }
-                env["WINEDLLOVERRIDES"] = DllOverrides(env["WINEDLLOVERRIDES"]);
+                env["WINEDLLOVERRIDES"] = DllOverrides(Value(env, "WINEDLLOVERRIDES"));
             }
             else
             {
@@ -224,8 +226,12 @@ namespace MPFever
                 NativeLibrary.Preload(env, sessionDir);
                 NativeLibrary.Watch(sessionDir);
             }
+            ServerCli.BeforeGame(psi, Kind, sessionDir);
             Log.W("Starting (" + Kind + "): " + psi.FileName + " " + string.Join(" ", psi.ArgumentList));
         }
+
+        /// <summary>A variable, or null (.NET's own dictionary throws for one that is not set, unlike the .NET Framework's).</summary>
+        internal static string Value(StringDictionary env, string name) => env.ContainsKey(name) ? env[name] : null;
 
         /// <summary>Wine takes the game folder's winhttp.dll (MPFever's module) before its own only when told to.</summary>
         internal static string DllOverrides(string already)
@@ -314,7 +320,7 @@ namespace MPFever
         {
             if (!File.Exists(File_)) { Status = "missing"; Log.Warn("Native library missing: " + File_); return; }
             var name = Shell.IsMac ? "DYLD_INSERT_LIBRARIES" : "LD_PRELOAD";
-            var had = env[name];
+            var had = GameRuntime.Value(env, name);
             var lib = Loadable(File_, sessionDir);
             env[name] = string.IsNullOrEmpty(had) ? lib : had + ":" + lib;
             Status = "asked";
