@@ -15,11 +15,15 @@
 #                                                         number added), a few instructions around each, and the functions behind the
 #                                                         callbacks of how persons choose a destination and a way, into mpfever-seeds.txt
 #
+#   perl find-engine.pl steps                             how the game cuts the simulation into batches of steps and copies its two worlds:
+#                                                         the functions of Game.cpp, GameSim.cpp, GameState.cpp and GameTime.cpp, the ones
+#                                                         that write the number of steps, and what they call, into mpfever-steps.txt
+#
 # The report: the build's UUID, which functions belong to which of the engine's units, who calls them, and the machine code of the
 # ones looked for. Nothing about the player, their savegames or their account.
 use strict; use warnings; no warnings 'portable';
 my $home = $ENV{HOME} || '.';
-my $draws = @ARGV && $ARGV[0] =~ /^(?:draws|rest|forest|seeds)$/ ? shift @ARGV : ''; my $rest = $draws eq 'rest';
+my $draws = @ARGV && $ARGV[0] =~ /^(?:draws|rest|forest|seeds|steps)$/ ? shift @ARGV : ''; my $rest = $draws eq 'rest'; my $steps = $draws eq 'steps';
 my @DRAWS = (0x100790770, 0x100d209d4, 0x1025918b0, 0x1025f188c, 0x103a9d284, 0x103a96d64, 0x100cb3300, 0x100cdb474, 0x100a2b23c, 0x100d7c140, 0x100c2d1f0, 0x100c11120, 0x1000663a4, 0x100066260);
 @DRAWS = (0x103ace86c, 0x103acef9c, 0x1006aa428, 0x100accb88, 0x100c4a22c, 0x1013aa234, 0x100dd9128,
     0x100cc7d1c, 0x100cc68ec, 0x100cc809c, 0x100cc877c, 0x100cc8b78, 0x100cc90e0, 0x100cc92d0, 0x100ccbbc0) if $rest;   # street_util, who uses TickEpoch, the vehicles at a stop, GameScriptSystem
@@ -29,6 +33,7 @@ my $out  = $ARGV[1] || "$home/Desktop/mpfever-" . ($draws || 'engine') . ".txt";
 my $MAXWORDS = 7000; my $TOTAL = 450000;
 # units whose functions are wanted whole
 my $UNITS = qr{/(?:SimPersonSystem|sim_person\w*|SimEntity\w*System|PersonMove\w*|LandVehicleMoveSystem|town_\w*|Town\w*|street_exp\w*|\w*[Ss]treet_?[Ff]ield|init_streets\w*|construction_builder_util|EdgeUseManager|edge_use\w*|Engine|EntityManager|engine_util)\.(?:cpp|h)$};
+$UNITS = qr{/(?:Game|GameSim|GameState|GameTime)\.cpp$} if $steps;
 my @TYPES = qw(GameTime TickEpoch);
 
 open(my $f, '<:raw', $game) or die "cannot read $game: $!\n";
@@ -134,7 +139,7 @@ if ($draws eq 'forest') {
     print $r "end\n"; close $r or die "cannot write $out: $!\n";
     printf "%d names, %d functions written, %d left out: %s (%d KB)\n", scalar keys %text, $count, $left, $out, (-s $out) / 1024; exit 0;
 }
-if ($draws) {
+if ($draws && !$steps) {
     my (%done, $n); print "reading the code (a minute or so)...\n";
     my $put = sub { my ($i, $why) = @_; return if $i < 0 || $done{$i}++; my $z = fend($i) - $fun[$i]; printf $r "function %x size %x %s\n", $fun[$i], $z, $why; $n++;
         if ($z > ($rest ? 200000 : 80000)) { print $r "  (left out)\n"; return }
@@ -191,11 +196,11 @@ sub words { my ($i, $max) = @_; my $l = (fend($i) - $fun[$i]) >> 2; $l = $max if
 # reads of GameTime: the component's address (72 bytes each), then its number at +3c (frames) or +40 (steps)
 for my $a (@{ $typed{GameTime} || [] }) { my $i = idx($a); my @w = words($i, 60000); my $k = ($a - $fun[$i]) >> 2; my $say = '';
     for my $j ($k .. $k + 110) { my $w = $w[$j]; last unless defined $w; $say .= sprintf ' %x:%s', $fun[$i] + 4 * $j, (($w >> 22 & 1) ? 'read' : 'write') . sprintf('+%x', (($w >> 10) & 0xfff) * 4) if ($w & 0xff800000) == 0xb9000000 && ((($w >> 10) & 0xfff) == 15 || (($w >> 10) & 0xfff) == 16) }
-    printf $r "gametime %x in %x%s\n", $a, $fun[$i], $say; $want{$i} = 'tickCount' if $say =~ /\+3c/ }
+    printf $r "gametime %x in %x%s\n", $a, $fun[$i], $say; $want{$i} = 'tickCount' if $say =~ ($steps ? qr/write\+40/ : qr/\+3c/) }
 printf $r "tickepoch %x in %x\n", $_, $fun[idx($_)] for @{ $typed{TickEpoch} || [] };
 my @first = sort { $a <=> $b } keys %want;
 my @field;
-if ($uuid eq '70a1052008dc3f2ab339c17d98fe7661') {             # places known from the second look
+if (!$steps && $uuid eq '70a1052008dc3f2ab339c17d98fe7661') {             # places known from the second look
     push @field, map { idx($_) } (0x104288eac, 0x100b3a194, 0x100b3a5f0, 0x100d1e660, 0x100d4525c, 0x100765818, 0x100cb3424);
     push @first, grep { $fun[$_] >= 0x1042c5000 && $fun[$_] < 0x1042d2000 } 0 .. $#fun;
 }
@@ -209,6 +214,10 @@ sub dump_fun { my $i = shift; return if $i < 0 || $done{$i}++; my @w = words($i,
     if (($total += @w) > $TOTAL) { $total -= @w; print $r "  (left out: the report is full)\n"; return }
     while (my @l = splice(@w, 0, 12)) { print $r '  ', join(' ', map { sprintf '%08x', $_ } @l), "\n" } }
 dump_fun($_) for @first, @field, @callers, @units;
+if ($steps) {                                                  # what these call, where few others do
+    my (%n, %to); for (my $q = 0; $q < @bl; $q += 2) { $n{ $bl[$q + 1] }++ }
+    for (my $q = 0; $q < @bl; $q += 2) { my $i = idx($text->{addr} + 4 * $bl[$q]); next unless $done{$i} && $n{ $bl[$q + 1] } <= 12; my $t = $text->{addr} + 4 * $bl[$q + 1]; my $j = idx($t); $to{$j} = 1 if $j >= 0 && $fun[$j] == $t && fend($j) - $t <= 20000 }
+    dump_fun($_) for sort { $a <=> $b } keys %to }
 printf "%d functions written\n", scalar keys %done;
 print $r "end\n"; close $r or die "cannot write $out: $!\n";
 printf "written: %s (%d KB)\n", $out, (-s $out) / 1024;

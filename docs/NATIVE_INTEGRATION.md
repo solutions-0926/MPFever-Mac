@@ -167,7 +167,20 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     (the Windows module's notes on #150 say the same). The Mac's animals now have a `mt19937` with Windows' start value, and their
     draws are made of it as on Windows. Their cached figures are made again as with `InstallAnimCache464`, here at every step
     (`MPFEVER_ANIMALCACHE=0` on every game: off). Of the two numbers of a new place the first is x in both games (`100e1c1ac`, Windows
-    `1176d70`). Tried outside the game only: **not yet in the game**.
+    `1176d70`). Played on 2027-01-01 (0.9.18.5): at speed 1 persons and town buildings stayed the same in both games for minutes, but
+    still a resynchronisation about every 2:45 minutes.
+  - **Wear and shared maintenance.** Three of five resynchronisations of that session began with road vehicles alone: a bus had 4.72 m/s
+    times 0.90 as its top speed on Windows, times 0.85 on the Mac, the steps of a vehicle's condition. Two rules of the Windows module were
+    missing in the maintenance update (`100de8c04`, Windows `114cb70`): every company's vehicles wear, not only the savegame's company's
+    (`100dea1fc`; `MPFEVER_ALLWEAR=0`: off), and a depot its company opened maintains everybody's (`100de9294`;
+    `MPFEVER_SHAREDMAINT=0`: off). Which depots are open the simulation's script says through `os.getenv`, replaced by dyld's interposing for names
+    that begin with `\1MPFM`; native.log: "shared maintenance: table ...". Not as on Windows: a new table counts from the next step, there
+    from the next batch of steps (the same at speed 1), and the table of the game before is not blocked during a load. Tried outside
+    the game only: **not yet in the game**.
+  - **Still to find:** at check 70 of that session a new house had another id, though persons and vehicles were alike before. The Windows
+    module also cuts the simulation into the same batches on every game and keeps the runs of still batches even (`batch_align.h`),
+    since not everything is copied between the engine's two worlds; the Mac game has neither. A guess, not proven.
+    `find-engine.pl steps` reads the Mac build for that place.
   - Known and left: the look of town buildings (`100f5b220`, `13e9820`) is drawn from `mt19937` on Windows and still differs.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.

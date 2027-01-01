@@ -173,6 +173,73 @@ static const Word ARRIVE[] = {
     { 0xd1c0cc, 0xf9401ffc, 0 }, { 0xd1c0d0, 0xa94727e8, 0 }, { 0xd1c0d4, 0xeb09011f, 0 }, { 0xd1c0d8, 0x540000e0, 0 }, { 0xd1c0dc, 0xf9403788, 0 }, { 0xd1c0e0, 0xb40000a8, 0 }, { 0xd1c0e4, 0xf9400500, 0 }, { 0xd1c0e8, 0xb4000380, 0 }, { 0xd1c0ec, 0x9101c3e1, 0 }, { 0xd1c0f0, 0x94001239, 0 },
 };
 static const Jump ARRIVE_AT[] = { { 0xd1c0dc, 8, mpfever_arrive } };
+// TransportVehicleSystem's maintenance update (100de8c04, Windows 114cb70), two rules of the Windows module.
+// Wear (InstallVehicleWear464): a vehicle wears where its owner is the savegame's company, "cset w28,eq"; now every company's does.
+static const Word WEAR[] = {
+    { 0xdea1ec, 0xb40000c0, 0 }, { 0xdea1f0, 0xb9400008, 0 }, { 0xdea1f4, 0xf9400be9, 0 }, { 0xdea1f8, 0x6b09011f, 0 }, { 0xdea1fc, 0x1a9f17fc, 0x5280003c }, { 0xdea200, 0x14000002, 0 }, { 0xdea204, 0x5280001c, 0 },
+};
+// Shared maintenance (InstallSharedMaint464): a depot takes its own company's vehicles; one that its company opened takes everyone's, as
+// a depot without an owner does (x22, its PlayerOwned component, is cleared before the list of its vehicles is made). Which ones are
+// open the simulation's script says through os.getenv (mpfever_eco.lua, E.maintSync), at each step, after the engine's lists of that
+// step. Windows uses a new table from the next batch of steps on, here it is the next step: the same where a batch is one step (speed 1).
+struct MaintTable { uint32_t tok; int32_t on, def, companies, depots, company[64][2], depot[8192][2]; };
+static MaintTable g_maint[2];
+static int g_maintNow = -1, g_maintOn, g_maintSaid;             // (-1: none given yet, the engine's own rule)
+static bool Number(const char*& p, int32_t& v)
+{
+    char* end; long long n = strtoll(p, &end, 10);
+    if (end == p || n < INT32_MIN || n > (long long)UINT32_MAX) return false;
+    p = end; v = (int32_t)n; return true;
+}
+static bool ReadTable(const char* p, MaintTable& t)
+{
+    int32_t tok;
+    if (!Number(p, tok) || !Number(p, t.on) || !Number(p, t.def) || !Number(p, t.companies) || t.companies < 0 || t.companies > 64) return false;
+    t.tok = (uint32_t)tok;
+    for (int i = 0; i < t.companies; i++) if (!Number(p, t.company[i][0]) || !Number(p, t.company[i][1])) return false;
+    if (!Number(p, t.depots) || t.depots < 0 || t.depots > 8192) return false;
+    for (int i = 0; i < t.depots; i++) if (!Number(p, t.depot[i][0]) || !Number(p, t.depot[i][1]) || (i && t.depot[i - 1][0] >= t.depot[i][0])) return false;
+    return true;
+}
+static bool DepotOpen(const MaintTable& t, int32_t depot, int32_t owner)
+{
+    int lo = 0, hi = t.depots - 1;
+    while (lo <= hi) { int m = (lo + hi) / 2; if (t.depot[m][0] == depot) return t.depot[m][1] != 0; if (t.depot[m][0] < depot) lo = m + 1; else hi = m - 1; }
+    for (int i = 0; i < t.companies; i++) if (t.company[i][0] == owner) return t.company[i][1] != 0;
+    return t.def != 0;
+}
+// What the script asks (the name after "\1MPFM"): S is this here, T <token> is this the table in use, D <table> a new one
+const char* MaintAnswer(const char* s)
+{
+    int now = __atomic_load_n(&g_maintNow, __ATOMIC_ACQUIRE);
+    if (!strcmp(s, "S")) return g_maintOn ? "on" : "off";
+    if (!strncmp(s, "T ", 2)) return !g_maintOn || (now >= 0 && g_maint[now].tok == (uint32_t)strtoul(s + 2, nullptr, 10)) ? nullptr : "send";
+    if (strncmp(s, "D ", 2) || !g_maintOn) return nullptr;
+    int next = now == 0;
+    MaintTable& t = g_maint[next];
+    if (!ReadTable(s + 2, t)) return "bad";
+    __atomic_store_n(&g_maintNow, next, __ATOMIC_RELEASE);
+    if (g_later && g_maintSaid++ < 20) {
+        char m[200];
+        snprintf(m, sizeof(m), "shared maintenance: table %u from the simulation's script: %s, %d company rule(s), %d depot(s) with their own setting, the others %s", t.tok, t.on ? "on" : "OFF", t.companies, t.depots, t.def ? "open" : "private");
+        g_later(m);
+    }
+    return "ok";
+}
+TAKEN(mpfever_maint, mpfever_maint_do, "x8");
+void mpfever_maint_do(Regs* r)
+{
+    memset((void*)(uintptr_t)r->x[21], 0, 24); memset(StackOf(r) + 272, 0, 24);      // stp xzr,xzr,[x21] ; str xzr,[x21,#16] ; the same at [sp,#272]
+    int now = __atomic_load_n(&g_maintNow, __ATOMIC_ACQUIRE);
+    if (r->x[22] && now >= 0 && g_maint[now].on && DepotOpen(g_maint[now], (int32_t)r->x[27], At<int32_t>(r->x[22]))) r->x[22] = 0;
+    r->pc = (uint64_t)(uintptr_t)(g_game + 0xde92a4);
+}
+static const Word MAINT[] = {
+    { 0xde9264, 0x8b20c916, 0 }, { 0xde9268, 0x1400000b, 0 }, { 0xde926c, 0xd2800016, 0 }, { 0xde9270, 0x14000009, 0 }, { 0xde9290, 0x8b2a4916, 0 },
+    { 0xde9294, 0xa9007ebf, 0 }, { 0xde9298, 0xf9000abf, 0 }, { 0xde929c, 0xa9117fff, 0 }, { 0xde92a0, 0xf90093ff, 0 }, { 0xde92a4, 0xf94023fa, 0 }, { 0xde92a8, 0xf9403be8, 0 }, { 0xde92b0, 0xf9003ffb, 0 },
+    { 0xde92e4, 0xb40000d6, 0 }, { 0xde92e8, 0xb9400748, 0 }, { 0xde92ec, 0x37ffff68, 0 }, { 0xde92f0, 0xb94002c9, 0 }, { 0xde92f4, 0x6b09011f, 0 },
+};
+static const Jump MAINT_AT[] = { { 0xde9294, 8, mpfever_maint } };
 static const char MAC_40464[] = "70a1052008dc3f2ab339c17d98fe7661";
 #define WORDS(w) w, sizeof(w) / sizeof(*w)
 #define NONE nullptr, 0
@@ -185,6 +252,8 @@ static const Fix FIXES[] = {
     { MAC_40464, "persons arriving", "MPFEVER_NOORDER", WORDS(ARRIVE), WORDS(ARRIVE_AT) },
     { MAC_40464, "animals in one piece", "MPFEVER_NOANIMALSERIAL", WORDS(ANIMALS), NONE },
     { MAC_40464, "animals' figures", "MPFEVER_ANIMALCACHE", WORDS(ANIMAL_FIGURES), WORDS(ANIMAL_FIGURES_AT) },
+    { MAC_40464, "vehicle wear, every company's", "MPFEVER_ALLWEAR", WORDS(WEAR), NONE },
+    { MAC_40464, "shared maintenance", "MPFEVER_SHAREDMAINT", WORDS(MAINT), WORDS(MAINT_AT) },
 };
 
 static uint32_t* Code(const GameImage& g, uint32_t at) { return (uint32_t*)(uintptr_t)(g.base + at); }
@@ -232,6 +301,7 @@ void FixEngine(const GameImage& g, void (*say)(const char*), void (*later)(const
         if (!why) why = Make(g, f);
         if (why) snprintf(m, sizeof(m), "engine: %s: NOT fixed: %s", f.name, why);
         else snprintf(m, sizeof(m), "engine: %s: as on Windows", f.name);
+        if (!why && f.words == MAINT) g_maintOn = 1;
         say(m);
     }
     if (known) FixDraws(g, say);
@@ -239,4 +309,10 @@ void FixEngine(const GameImage& g, void (*say)(const char*), void (*later)(const
 }
 #else
 void FixEngine(const GameImage&, void (*say)(const char*), void (*)(const char*)) { say("engine: no fixes: ARM64 builds of the game only"); }
+const char* MaintAnswer(const char* s) { return strcmp(s, "S") ? nullptr : "off"; }
+#endif
+#if defined(__APPLE__)
+// The game's Lua asks the C library for a variable: the names that begin with "\1MPFM" are questions of MPFever's script.
+static char* MyGetenv(const char* name) { return name && !strncmp(name, "\1MPFM", 5) ? (char*)MaintAnswer(name + 5) : getenv(name); }
+__attribute__((used, section("__DATA,__interpose"))) static const struct { const void* mine; const void* theirs; } put_getenv = { (const void*)&MyGetenv, (const void*)&getenv };
 #endif

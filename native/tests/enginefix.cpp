@@ -159,6 +159,31 @@ static void AnimalsBegin(bool fixed)
         if (!ok) Check(false, "the animals: each entry made again");
     }
 }
+// Shared maintenance: the script's table, which depots it opens, and the place where a depot's owner is known
+static void Maintenance(bool fixed)
+{
+    auto says = [](const char* q, const char* a) { const char* r = MaintAnswer(q); if (a ? !r || strcmp(r, a) : r != nullptr) { printf("  %s: %s\n", q, r ? r : "nil"); Check(false, "shared maintenance: the script's questions"); } };
+    auto depot = [&](int32_t id, int32_t owner, bool open) {      // owner 0: the depot has none
+        uint64_t record[4] = { 1, 2, 3, 4 };
+        Run r; Go(&r, 0xde9294); r.x[21] = (uint64_t)(uintptr_t)record; r.x[22] = owner ? (uint64_t)(uintptr_t)&owner : 0; r.x[27] = (uint64_t)id;
+        memset(SP + 264, 0x55, 40);
+        Run o = r; o.at = 0xde92a4; if (open) o.x[22] = 0;
+        Exec(&r);
+        if (!Same(r, o, fixed ? 8 : -1)) Check(false, "a depot's owner: the registers as the game's own code leaves them");
+        uint64_t left[5]; memcpy(left, SP + 264, 40);
+        if (record[0] || record[1] || record[2] || record[3] != 4 || left[0] != 0x5555555555555555 || left[1] || left[2] || left[3] || left[4] != 0x5555555555555555) Check(false, "a depot's owner: the lists begun empty");
+    };
+    g_maintNow = -1;
+    if (!fixed) { g_maintOn = 0; says("S", "off"); says("T 5", nullptr); depot(30, 7, false); return; }
+    says("S", "on"); says("T 1533997343", "send");
+    depot(30, 7, false);
+    says("D 1533997343 1 1 2 7 0 9 1 2 30 1 40 0", "ok"); says("T 1533997343", nullptr); says("T 6", "send");
+    depot(30, 7, true); depot(40, 9, false); depot(35, 7, false); depot(35, 9, true); depot(35, 11, true); depot(35, 0, false);
+    for (const char* bad : { "D 6 1 1 1 7", "D 6 1 1 65", "D 6 1 1 0 2 40 1 30 1", "D 6 1 1 0 -1", "D" }) if (strcmp(bad, "D")) says(bad, "bad"); else says(bad, nullptr);
+    says("T 1533997343", nullptr); depot(30, 7, true);
+    says("D 4294967295 0 1 0 0", "ok"); says("T 4294967295", nullptr); depot(30, 7, false);
+    says("D 8 1 0 0 0", "ok"); depot(30, 7, false);
+}
 int main()
 {
     const size_t size = 0x4d70000;
@@ -204,11 +229,11 @@ int main()
     for (int fixed = 0; fixed < 2; fixed++) {
         lay();
         if (fixed) run();
-        for (uint32_t at : { 0x42c80f0u, 0x42c81d0u, 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u, 0xc9ed24u }) Out(at);
+        for (uint32_t at : { 0x42c80f0u, 0x42c81d0u, 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u, 0xc9ed24u, 0xde92a4u }) Out(at);
         for (auto& k : MOVED) { uint32_t b = 0x14000000 | (k[0] - k[1]) / 4; memcpy(m + k[1], &b, 4); Out(k[0]); }
         Lock(true); __builtin___clear_cache((char*)m + 0xd1c000, (char*)m + 0xd45000); __builtin___clear_cache((char*)m + 0x42c7000, (char*)m + 0x42c9000);
-        __builtin___clear_cache((char*)m + 0xc9e000, (char*)m + 0xca0000);
-        Ids(g, fixed); Lists(fixed); Fresh(fixed); AnimalsBegin(fixed);
+        __builtin___clear_cache((char*)m + 0xc9e000, (char*)m + 0xca0000); __builtin___clear_cache((char*)m + 0xde9000, (char*)m + 0xdea000);
+        Ids(g, fixed); Lists(fixed); Fresh(fixed); AnimalsBegin(fixed); Maintenance(fixed);
         Lock(false);
         Check(true, fixed ? "our code at the places taken over: lists in order, registers and stack as the game's" : "the game's own instructions there, as the test takes them");
     }
