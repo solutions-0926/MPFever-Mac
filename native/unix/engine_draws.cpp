@@ -124,6 +124,12 @@ enum Kind : uint8_t {
     ROAD,       // str x<raw>,[x<base>,#16]: a road's entry was added, 20 bytes each, {first, end} at [x<base>+8]
     // two numbers drawn one after the other: str w<state>,[..], the first in w<raw>; the floats are made later (TURN)
     KEEP_2,
+    // Draws that are arguments of one call: the Mac makes them from the first to the last, Windows from the last to the first. Of two
+    // floats each gets the other's number: as DRAW, but ...
+    SWAP_1, // ... the first place gets the second number ...
+    SWAP_2, // ... and the second the first
+    CELL,   // bl, the first of two whole numbers, x (to [sp+off]) and y: y first
+    EDGE,   // bl, a place on one of a building's edges: a whole number, which edge, and a float, where on it: the float first
     // start values, made of hashes (see Hash): the last "eor" or "add" of one, w<to> the value before the generator's own modulo
     SEED_K,     // of (off, a): w<raw> = a + More(off + GOLD)
     SEED_2,     // of (a, b): x<raw> = a + GOLD, w<state> = b + More(x<raw>)
@@ -137,14 +143,14 @@ struct Site { uint32_t at, is; Kind kind; int8_t raw, to, state, base; int16_t o
 static const Site SITES[] = {
     { 0xa84e10, 0x1e038500, DRAW, 8, 0, -1, 10, 0, 0 }, { 0xa8d8e8, 0x1e038501, DRAW, 8, 1, 9, -1, 0, 0 }, { 0xa9ca44, 0x1e038580, DRAW, 12, 0, 11, -1, 0, 0 },
     { 0xab58b8, 0x1e038500, DRAW, 8, 0, -1, -1, 0, 0 }, { 0xad5124, 0x1e038520, DRAW, 9, 0, 8, 29, -252, 0 }, { 0xad51b8, 0x1e038500, DRAW, 8, 0, -1, 29, -252, 0 },
-    { 0xae34d8, 0x1e038561, DRAW, 11, 1, 9, -1, 0, 0 }, { 0xae3520, 0x1e038524, DRAW, 9, 4, -1, 31, 412, 0 }, { 0xae3720, 0x1e038540, DRAW, 10, 0, 8, -1, 0, 0 },
-    { 0xae3758, 0x1e038500, DRAW, 8, 0, -1, 31, 412, 0 }, { 0xaf0e1c, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xaf1098, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 },
+    { 0xae34d8, 0x1e038561, DRAW, 11, 1, 9, -1, 0, 0 }, { 0xae3520, 0x1e038524, DRAW, 9, 4, -1, 31, 412, 0 }, { 0xae3720, 0x1e038540, SWAP_1, 10, 0, 8, -1, 0, 0 },
+    { 0xae3758, 0x1e038500, SWAP_2, 8, 0, -1, 31, 412, 0 }, { 0xaf0e1c, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xaf1098, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 },
     { 0xaf16d0, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xaf1bb0, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0xb10ee8, 0x1e038540, DRAW, 10, 0, 8, -1, 0, 0 },
     { 0xb10f28, 0x1e038501, DRAW, 8, 1, -1, -1, 0, 0 }, { 0xb26120, 0x1e038502, DRAW, 8, 2, -1, 31, 372, 0 }, { 0xb27930, 0x1e038500, DRAW, 8, 0, -1, 31, 372, 0 },
     { 0xb81854, 0x1e038500, DRAW, 8, 0, -1, 21, 376, 0 }, { 0xbc0fd4, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 }, { 0xbc13b8, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 },
     { 0xca1b38, 0xb9006fe8, KEEP, -1, -1, 8, 31, 108, 0 }, { 0xca1b5c, 0x1e038501, TURN, 8, 1, -1, -1, 0, 0 }, { 0xd4f5a8, 0x1e621821, WIDE, -1, 1, -1, 31, 208, 0 },
     { 0xd4fa04, 0x1e621821, WIDE, -1, 1, 20, -1, 0, 0 }, { 0xd7212c, 0x1e038500, DRAW, 8, 0, -1, -1, 0, 0 }, { 0xd721a8, 0x1e038500, DRAW, 8, 0, -1, -1, 0, 0 },
-    { 0xd75520, 0xb90002b9, KEEP, -1, -1, 25, 21, 0, 0 }, { 0xd75534, 0x1e038500, TURN, 8, 0, -1, -1, 0, 0 }, { 0xd75df0, 0x1e038500, DRAW, 8, 0, -1, 22, 0, 0 },
+    { 0xd754d8, 0x97da5549, EDGE, -1, -1, -1, -1, 0, 0xd75524 }, { 0xd75534, 0x1e038500, TURN, 8, 0, -1, -1, 0, 0 }, { 0xd75df0, 0x1e038500, DRAW, 8, 0, -1, 22, 0, 0 },
     { 0xd76efc, 0x1e038500, DRAW, 8, 0, -1, 31, 396, 0 }, { 0xd77388, 0x1e038500, DRAW, 8, 0, -1, 31, 396, 0 }, { 0xd77e08, 0x1e038500, DRAW, 8, 0, -1, 31, 396, 0 },
     { 0xd78b9c, 0xb9000374, KEEP, -1, -1, 20, 27, 0, 0 }, { 0xd78d40, 0x1e038501, TURN, 8, 1, -1, -1, 0, 0 }, { 0xd79c5c, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 },
     { 0xd7a494, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 }, { 0xd7ab64, 0x1e038500, DRAW, 8, 0, -1, 31, 116, 0 }, { 0xd80e20, 0x1e038502, DRAW, 8, 2, -1, 11, 0, 0 },
@@ -176,8 +182,9 @@ static const Site SITES[] = {
     { 0x4ec510, 0x0b0a012a, SEED_XY, 11, 10, 0, -1, 0, 0x0c1c011e }, { 0x4ec58c, 0x0b080128, SEED_XY, 11, 8, -1, 29, -176, 0x457b8794 },
     // trees
     { 0x4ec454, 0x1e038544, DRAW, 10, 4, -1, -1, 0, 0 }, { 0x4ec4c8, 0x1e038502, DRAW, 8, 2, -1, -1, 0, 0 }, { 0x4ec56c, 0x1e038503, DRAW, 8, 3, -1, -1, 0, 0 },
-    { 0x4ec5dc, 0x1e038503, DRAW, 8, 3, -1, -1, 0, 0 }, { 0x4d1394, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0x4d13dc, 0x1e038503, DRAW, 8, 3, -1, 27, 0, 0 },
-    { 0x4df4fc, 0x1e038522, DRAW, 9, 2, 8, -1, 0, 0 }, { 0x4df538, 0x1e038503, DRAW, 8, 3, -1, 31, 276, 0 }, { 0x4df950, 0xb90117f6, KEEP_2, 21, -1, 22, 31, 276, 0 },
+    { 0x4ec5dc, 0x1e038503, DRAW, 8, 3, -1, -1, 0, 0 }, { 0x4d1394, 0x1e038520, SWAP_1, 9, 0, 8, -1, 0, 0 }, { 0x4d13dc, 0x1e038503, SWAP_2, 8, 3, -1, 27, 0, 0 },
+    { 0x4de558, 0x97fcb129, CELL, -1, -1, -1, 31, 192, 0x4de570 },
+    { 0x4df4fc, 0x1e038522, SWAP_1, 9, 2, 8, -1, 0, 0 }, { 0x4df538, 0x1e038503, SWAP_2, 8, 3, -1, 31, 276, 0 }, { 0x4df950, 0xb90117f6, KEEP_2, 21, -1, 22, 31, 276, 0 },
     { 0x4df9d8, 0x1e038540, DRAW, 10, 0, -1, 31, 276, 0 }, { 0x4dfd44, 0x1e038500, TURN, 8, 0, -1, -1, 0, 0 }, { 0x4dfd60, 0x1e038501, TURN, 8, 1, -1, -1, 0, 0 },
     { 0x4f2f4c, 0x1e038500, DRAW, 8, 0, -1, 1, 0, 0 }, { 0x4f30e8, 0xb9000154, KEEP, -1, -1, 20, 10, 0, 0 }, { 0x4f3154, 0x1e038500, TURN, 8, 0, -1, -1, 0, 0 },
 };
@@ -243,6 +250,30 @@ extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs
         r->x[s.raw] = g - 1;
         if (s.state >= 0) r->x[s.state] = g;
         if (kept) *kept = g;
+        return;
+    }
+    case SWAP_1: case SWAP_2: {
+        uint32_t g = (uint32_t)r->x[s.raw] + 1, other = s.kind == SWAP_2 ? Before(g) : 0;      // the draw before ended there
+        Accept(g);
+        r->x[s.raw] = g - 1;
+        if (s.state >= 0) r->x[s.state] = g;
+        if (kept) *kept = g;
+        if (s.kind == SWAP_1) { Next(g); other = Accept(g) + 1; }
+        float f = Turn(other - 1);
+        put(&f, 4);
+        return;
+    }
+    case CELL: {
+        uint32_t* g = (uint32_t*)(uintptr_t)r->x[1];
+        r->x[0] = (uint32_t)DrawInt(nullptr, g, &At<Range>(sp, 0x338));
+        *kept = (uint32_t)DrawInt(nullptr, g, (const Range*)(uintptr_t)r->x[2]);
+        return;
+    }
+    case EDGE: {                                               // goes on behind the Mac's own float, with its number in w25
+        uint32_t* g = (uint32_t*)(uintptr_t)r->x[1];
+        Next(*g); Accept(*g); r->x[25] = *g;
+        r->x[0] = (uint32_t)DrawInt(nullptr, g, (const Range*)(uintptr_t)r->x[2]);
+        r->x[23] = At<uint64_t>(At<uint64_t>(sp, 216), r->x[0] * 8);
         return;
     }
     case KEEP: { uint32_t g = (uint32_t)r->x[s.state]; Accept(g); r->x[s.state] = g; *kept = g; return; }

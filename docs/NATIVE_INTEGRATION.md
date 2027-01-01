@@ -137,10 +137,17 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     line (`100bbae54`) made by a command, and in the other copy of the world (`1042d03d8`) when the id recorded is its count.
     native.log: "fresh id: a vehicle bought gets ...". `MPFEVER_FRESHIDS=0` on every game: off. Seen in the real
     game (2027-01-01): 15 vehicles bought got the same ids in both games, and the vehicles were alike at the checks looked at.
-  - **Still different** (session of 2027-01-01, four resynchronisations in 12 minutes): the trees of `reforestation.script.tl` are
-    planted in other steps, and persons choose a new destination in only one of the games, or another one. At the checks looked at
-    the latter is almost only in towns with lines; in the towns without one nearly every choice is the same. The code for the trees is
-    read with `find-engine.pl forest` and `tools/dump-win2.ps1`.
+  - **The order of two draws in one call.** Where a call's arguments are draws (`Vec2(rand(), rand())`), C++ leaves their order open:
+    the Windows game makes them from the last to the first, the Mac game from the first to the last. Both take the same numbers, each
+    for the other thing. All functions with more than one draw were compared with their Windows counterparts
+    (`find-engine.pl forest`, `tools/dump-win2.ps1`); the order differs at five places, now as on Windows:
+    a tree's cell and its position in it (`1004de558`, `1004df4fc`; Windows `630a00`), the offset of a tree (`1004d1394`, `61e620`),
+    turn and size of an object on a town's parcel (`100ae3720`, `dc83d0`), and through which of a building's edges a person leaves,
+    and where on it (`100d754d8`, `10c8590`). 121 places now.
+  - **Still different** in the session of 2027-01-01 (four resynchronisations in 12 minutes), before that order was known: the trees
+    of `reforestation.script.tl` were planted in other steps, which it explains. Persons chose a new destination in only one of the
+    games, or another one, almost only in towns with lines. The code of that choice (`100a8cea8`, `d578e0`) is the same in both games;
+    that the persons start from another edge may be the cause, which is a guess. Tried outside the game only: **not yet in the game**.
   - Known and left: where the game takes `std::default_random_engine`, Windows has `mt19937` and the Mac `minstd_rand`. Animals'
     movement (`100ca1784`, Windows `feee20`) and the look of town buildings (`100f5b220`, `13e9820`) therefore still differ.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in

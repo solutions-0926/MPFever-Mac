@@ -284,8 +284,28 @@ static void Place(const Site& s)
         }
         return;
     }
+    if (s.kind == CELL || s.kind == EDGE) {                    // the Windows game's order: y, x; the float, the edge
+        std::vector<uint64_t> edges(5000);
+        for (size_t k = 0; k < edges.size(); k++) edges[k] = k * 0x100000007ull;
+        for (uint32_t i = 0; i < 400; i++) {
+            uint32_t g = Seed(i), h = g;
+            Run r = Fresh(s);
+            Range x = { s.kind == CELL ? -(int32_t)i : 0, (int32_t)(i * 11) }, y = { 7, 7 + (int32_t)i };
+            r.x[0] = r.x[2] = (uint64_t)(uintptr_t)&x; r.x[1] = (uint64_t)(uintptr_t)&g;
+            if (s.kind == CELL) At<Range>(r.sp, 0x338) = y; else { At<uint64_t>(r.sp, 216) = (uint64_t)(uintptr_t)edges.data(); r.x[21] = r.x[1]; }
+            Run o = r;
+            uint32_t want = 0;
+            if (s.kind == CELL) { o.x[0] = 7 + WinInt(h, i + 1); want = (uint32_t)x.from + WinInt(h, i * 12 + 1); }
+            else { WinFloat(h); o.x[25] = h; o.x[0] = WinInt(h, i * 11 + 1); o.x[23] = edges[o.x[0]]; }
+            mpf_test_now = &r; mpf_test_run(&r);
+            if (!Same(r, o, s, "two draws of one call")) return;
+            if (g != h || (s.kind == CELL && At<uint32_t>(r.sp, 192) != want)) { printf("  another number or state at %#x\n", s.at); g_bad++; return; }
+        }
+        return;
+    }
     for (uint32_t i = 0; i < 400; i++) {
-        uint32_t g = Seed(i), h = g;
+        uint32_t g = Seed(i), h = g, first = 0;
+        if (s.kind == SWAP_2) { WinFloat(g); first = h; h = g; }
         for (int k = 0; k < (s.kind == WIDE || s.kind == PAIR ? 2 : 1); k++) g = Step(g);      // as the game's code before it did
         Run r = Fresh(s);
         if (s.base >= 0 && s.base != 31) r.x[s.base] = (uint64_t)(uintptr_t)base;
@@ -298,6 +318,8 @@ static void Place(const Site& s)
         uint8_t* to = s.to >= 0 ? o.q[s.to] : nullptr;
         if (to) memset(to, 0, 16);
         if (s.kind == WIDE) { double d = WinDouble(h); memcpy(to, &d, 8); }
+        else if (s.kind == SWAP_1) { WinFloat(h); uint32_t later = h; float f = WinFloat(later); memcpy(to, &f, 4); }
+        else if (s.kind == SWAP_2) { float f = WinFloat(first); WinFloat(h); memcpy(to, &f, 4); }
         else { float f = WinFloat(h); if (to) memcpy(to, &f, 4); if (s.kind == PAIR) { f = WinFloat(h); memcpy(to + 4, &f, 4); } }
         if (s.state >= 0) o.x[s.state] = h;
         if (s.raw >= 0) o.x[s.raw] = h - 1;
