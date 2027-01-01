@@ -175,8 +175,8 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     (`100dea1fc`; `MPFEVER_ALLWEAR=0`: off), and a depot its company opened maintains everybody's (`100de9294`;
     `MPFEVER_SHAREDMAINT=0`: off). Which depots are open the simulation's script says through `os.getenv`, replaced by dyld's interposing for names
     that begin with `\1MPFM`; native.log: "shared maintenance: table ...". As on Windows a new table counts from the next batch of steps
-    on, and the table of the game before is refused during a load. Played on 2027-01-01 (0.9.18.6): one resynchronisation at speed 1 in
-    the first minutes, none at speed 2, one at speed 4.
+    on, and the table of the game before is refused during a load. Played on 2027-01-01 (0.9.18.6), by the
+    Windows game's log: three resynchronisations at speed 1 in 25 minutes, the last after 12 minutes, none in 5 at speed 2, one at speed 4.
   - Batches of steps, in 0.9.18.7 (`native/unix/batches.h`, `StepsForBatch` of the Windows module; `MPFEVER_STOPPOINT=0`: off): not
     everything is copied between the engine's two worlds, so every game must cut the simulation into the same batches (`batch_align.h`).
     `GameSim::Step` is `10011a080`, the number of steps is decided at `10011a6b8` and `10011a860`. The mod's stop points are kept there
