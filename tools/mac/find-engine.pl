@@ -73,7 +73,8 @@ if ($draws eq 'forest') {
     my $isfun = sub { my $i = idx($_[0]); $i >= 0 && $fun[$i] == $_[0] ? $i : -1 };
     my $addr = sub { my ($w, $x, $va) = @_; my $im = (($w >> 3) & 0x1ffffc) | (($w >> 29) & 3); $im -= 0x200000 if $im & 0x100000;      # adr, or adrp with its add
         return $va + $im if !($w & 0x80000000); my $pg = (($va >> 12) + $im) << 12;
-        for my $y (@$x) { return $pg + (($y >> 10) & 0xfff) if defined $y && ($y & 0xffc00000) == 0x91000000 && (($y >> 5) & 31) == ($w & 31) } undef };
+        for my $y (@$x) { next unless defined $y && (($y >> 5) & 31) == ($w & 31); return $pg + (($y >> 10) & 0xfff) if ($y & 0xffc00000) == 0x91000000;
+            return $pg + 8 * (($y >> 10) & 0xfff) if $_[3] && ($y & 0xffc00000) == 0xf9400000 } undef };
     my %page; $page{$_ >> 12} = 1 for keys %text; my $n = int($text->{size} / 4); my $STEP = 1 << 20; my @ref;
     for (my $o = 0; $o < $n; $o += $STEP) {
         my $k = $n - $o < $STEP ? $n - $o : $STEP; my $more = $n - $o - $k; $more = 16 if $more > 16;
@@ -86,8 +87,9 @@ if ($draws eq 'forest') {
     }
     my $say = sub { my ($i, $t) = @_; $why{$i} = defined $why{$i} ? "$why{$i} $t" : $t if length($why{$i} // '') < 200 };
     for (my $q = 0; $q < @ref; $q += 2) { my ($a, $t) = @ref[$q, $q + 1]; my $i = idx($a); $root{$i} = 1; $say->($i, sprintf 'names:%x:%s', $a, $text{$t});
-        my $f = $a - 400 < $fun[$i] ? $fun[$i] : $a - 400; my $z = (($a + 400 > fend($i) ? fend($i) : $a + 400) - $f) >> 2; my @w = unpack('V*', at($text->{off} + $f - $text->{addr}, 4 * $z));
-        for my $k (0 .. $#w) { next unless ($w[$k] & 0x1f000000) == 0x10000000; my $to = $addr->($w[$k], [@w[$k + 1 .. ($k + 12 > $#w ? $#w : $k + 12)]], $f + 4 * $k); next unless defined $to;
+        my $f = $a - 1600 < $fun[$i] ? $fun[$i] : $a - 1600; my $z = (($a + 1600 > fend($i) ? fend($i) : $a + 1600) - $f) >> 2; my @w = unpack('V*', at($text->{off} + $f - $text->{addr}, 4 * $z));
+        if (fend($i) - $fun[$i] > 60000) { printf $r "function %x size %x around %x\n", $f, 4 * $z, $a; my @l = @w; while (my @m = splice(@l, 0, 12)) { print $r '  ', join(' ', map { sprintf '%08x', $_ } @m), "\n" } }
+        for my $k (0 .. $#w) { next unless ($w[$k] & 0x1f000000) == 0x10000000; my $to = $addr->($w[$k], [@w[$k + 1 .. ($k + 12 > $#w ? $#w : $k + 12)]], $f + 4 * $k, 1); next unless defined $to;
             my @to = ($to); my ($s) = grep { $_->{seg} =~ /^__DATA/ && $_->{type} != 1 && $to >= $_->{addr} && $to + 96 <= $_->{addr} + $_->{size} } @sec;
             push @to, map { my $v = $_ % 68719476736; $v < $base ? $v + $base : $v } unpack('Q<12', at($s->{off} + $to - $s->{addr}, 96)) if $s && $s->{off};
             for (@to) { my $j = $isfun->($_); if ($j >= 0) { $root{$j} = 1; $say->($j, sprintf 'beside:%x', $f + 4 * $k) } } } }

@@ -45,7 +45,7 @@ public static class MPFeverDump2 {
             for (int k = 0; k < num.GetLength(0); k++) if (v == num[k, 1] || v == num[k, 2]) { int i = Fun(o + toRva); if (i >= 0) { Say(i, "start-value-" + num[k, 0] + ":" + (o + toRva).ToString("x")); root.Add(i); } }
             if (d[o - 2] == 0x8D && (d[o - 1] & 0xC7) == 5) { int at = o + toRva + 4 + v; string name; if (!names.TryGetValue(at, out name)) continue;
                 int i = Fun(o + toRva); if (i < 0) continue; Say(i, "names:" + (o + toRva).ToString("x") + ":" + name); root.Add(i);
-                for (int q = Math.Max(t0 + 3, o - 400); q < Math.Min(t1, o + 400); q++) { if (d[q - 2] != 0x8D || (d[q - 1] & 0xC7) != 5 || Fun(q + toRva) != i) continue;
+                for (int q = Math.Max(t0 + 3, o - 1600); q < Math.Min(t1, o + 1600); q++) { if (d[q - 2] != 0x8D && d[q - 2] != 0x8B || (d[q - 1] & 0xC7) != 5 || Fun(q + toRva) != i) continue;
                     int x = q + toRva + 4 + U(q), j = Start(x); if (j >= 0) { Say(j, "beside:" + (q + toRva).ToString("x")); root.Add(j); continue; }
                     int y = Off(x); if (y < 0 || y >= t0 && y < t1) continue;
                     for (int z = 0; z < 12 && y + 8 * z + 8 <= d.Length; z++) { long p = BitConverter.ToInt64(d, y + 8 * z) - image; if (p <= 0 || p > int.MaxValue) continue; j = Start((int)p); if (j >= 0) { Say(j, "beside:" + (q + toRva).ToString("x")); root.Add(j); } } } } }
@@ -53,10 +53,15 @@ public static class MPFeverDump2 {
             foreach (int a in new int[] { 0x52160, 0xd1610, 0x15ce80, 0x1d9d30, 0x24a250, 0x27d020, 0x280740, 0x2e25c0, 0x337510, 0x3492f0, 0x34a2a0, 0x3ec7f0, 0x4022a0, 0x44b3e0, 0xd57380, 0xd58d00, 0xdd0bb0, 0xdf24b0, 0xdf2ed0, 0xdf3ce0, 0xdf40f0, 0xeb4eb0, 0x106ede0, 0x10a2db0, 0x10b4e00, 0x10c72d0, 0x10c7e80, 0x10c82b0, 0x10ccd30, 0x10d0bf0, 0x10d1270, 0x10d6150, 0x10d6900, 0x10d8cb0, 0x10da280, 0x10db810, 0x10dbb70, 0x10e1c40, 0x46c3a70, 0x46ca170, 0x46d95d0, 0x4ffb380 }) { int j = Start(a); if (j >= 0) { Say(j, "persons"); root.Add(j); } }
             for (int o = t0 + 3; o < t1; o++) { bool lea = d[o - 2] == 0x8D && (d[o - 1] & 0xC7) == 5; if (!lea && d[o - 1] != 0xE8) continue;
                 int x = o + toRva + 4 + U(o); if (x == 0x10cd5a0 || x == 0x10c9b90 || x == 0xd507e0) { int i = Fun(o + toRva); if (i >= 0) { Say(i, "uses:" + x.ToString("x")); root.Add(i); } } } }
+        List<int> around = new List<int>();
+        for (int o = t0 + 3; o < t1; o++) if (d[o - 2] == 0x8D && (d[o - 1] & 0xC7) == 5 && names.ContainsKey(o + toRva + 4 + U(o))) around.Add(o);
         int count = 0, left = 0; long total = 0; HashSet<int> done = new HashSet<int>();
         using (StreamWriter w = new StreamWriter(output, false, new ASCIIEncoding())) {
             w.Write("mpfever-win2 1\nsize " + d.Length + "\nstamp " + U(pe + 8).ToString("x") + "\n");
             foreach (KeyValuePair<int, string> k in names) w.Write("text " + k.Key.ToString("x") + " " + k.Value + "\n");
+            foreach (int o in around) { int i = Fun(o + toRva), size = 0; if (i < 0) continue; foreach (int p in parts[i]) size += to[p] - from[p]; if (size <= 60000) continue;
+                int a = Math.Max(t0, o - 1600), z = Math.Min(t1, o + 1600) - a; w.Write("function a" + (o + toRva).ToString("x") + " size " + z.ToString("x") + " around of:" + from[i].ToString("x") + "\n part " + (a + toRva).ToString("x") + "\n");
+                for (int q = 0; q < z; q += 32) w.Write("  " + BitConverter.ToString(d, a + q, Math.Min(32, z - q)).Replace("-", "") + "\n"); }
             List<int> now = root;
             for (int depth = 0; depth < 6; depth++) { List<int> next = new List<int>();
                 foreach (int i in now) { if (!done.Add(i)) continue; int size = 0; foreach (int p in parts[i]) size += to[p] - from[p]; string s; why.TryGetValue(i, out s);
