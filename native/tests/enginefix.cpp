@@ -139,6 +139,26 @@ static void Fresh(bool fixed)
         if (to != (waiting && !t.fresh ? 0x42c80f0u : 0x42c81d0u) || At<uint64_t>((uint64_t)(uintptr_t)&e, 0x100) != waiting) { printf("  from %x waiting %d to %x\n", t.from, (int)waiting, to); Check(false, "a new id: fresh for a vehicle bought, a line, and their copies only"); }
     }
 }
+// The animals' update as it begins: each animal's entry taken out and made again, in the list's order; then as the game's own code
+static std::vector<uint64_t> g_calls;
+static void Out1(uint64_t s, uint64_t e, uint32_t id) { g_calls.push_back(s ^ e ^ id); }
+static void In1(uint64_t s, uint64_t e, uint32_t id) { g_calls.push_back(~(s ^ e ^ id)); }
+static void AnimalsBegin(bool fixed)
+{
+    for (int n : { 0, 1, 300 }) {
+        std::vector<int32_t> list((size_t)n * 4 + 4);
+        for (int i = 0; i < n; i++) list[(size_t)i * 4] = (i * 7919) % 1009;
+        uint64_t of[1] = { (uint64_t)(uintptr_t)list.data() }, system[2] = { 0, (uint64_t)(uintptr_t)of };
+        g_calls.clear();
+        g_animalOut = Out1; g_animalIn = In1;
+        Run r; Go(&r, 0xc9ed14); r.x[0] = (uint64_t)(uintptr_t)system; r.x[1] = 0x77770000; r.x[2] = (uint64_t)n; Exec(&r);
+        Run o; Go(&o, 0xc9ed14); o.x[0] = o.x[20] = (uint64_t)(uintptr_t)system; o.x[1] = o.x[19] = 0x77770000; o.x[2] = o.x[25] = (uint64_t)n; o.at = 0xc9ed24;
+        if (!Same(r, o, fixed ? 8 : -1)) Check(false, "the animals: the registers as the game's own code leaves them");
+        bool ok = g_calls.size() == (fixed ? 2 * (size_t)n : 0);
+        for (size_t i = 0; ok && i < g_calls.size(); i++) { uint64_t c = system[0] ^ o.x[0] ^ 0x77770000 ^ (uint64_t)list[i / 2 * 4]; ok = g_calls[i] == (i % 2 ? ~c : c); }
+        if (!ok) Check(false, "the animals: each entry made again");
+    }
+}
 int main()
 {
     const size_t size = 0x4d70000;
@@ -184,10 +204,11 @@ int main()
     for (int fixed = 0; fixed < 2; fixed++) {
         lay();
         if (fixed) run();
-        for (uint32_t at : { 0x42c80f0u, 0x42c81d0u, 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u }) Out(at);
+        for (uint32_t at : { 0x42c80f0u, 0x42c81d0u, 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u, 0xc9ed24u }) Out(at);
         for (auto& k : MOVED) { uint32_t b = 0x14000000 | (k[0] - k[1]) / 4; memcpy(m + k[1], &b, 4); Out(k[0]); }
         Lock(true); __builtin___clear_cache((char*)m + 0xd1c000, (char*)m + 0xd45000); __builtin___clear_cache((char*)m + 0x42c7000, (char*)m + 0x42c9000);
-        Ids(g, fixed); Lists(fixed); Fresh(fixed);
+        __builtin___clear_cache((char*)m + 0xc9e000, (char*)m + 0xca0000);
+        Ids(g, fixed); Lists(fixed); Fresh(fixed); AnimalsBegin(fixed);
         Lock(false);
         Check(true, fixed ? "our code at the places taken over: lists in order, registers and stack as the game's" : "the game's own instructions there, as the test takes them");
     }

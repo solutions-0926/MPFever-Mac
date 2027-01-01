@@ -64,9 +64,44 @@ static void Shuffle(uint8_t* first, uint8_t* end, size_t size, uint32_t& g)
     }
 }
 
+// ---- The animals' generator. Where the game asks for std::default_random_engine, Microsoft's library has mt19937 and Apple's
+// minstd_rand. AnimalMoveSystem draws from one (the draws: its KEEP and TURN, the two PAIRs, DrawInt); which corner of the map an animal
+// walks into makes and frees nodes of the octree, which are entities: with other numbers every later entity got another id. The
+// generator is kept here, one a thread, for the state at one address; a number no one else is likely to have marks that state.
+struct Mt {
+    uint32_t* of; uint32_t i, s[624];
+    void Start(uint32_t seed) { s[0] = seed; for (uint32_t k = 1; k < 624; k++) s[k] = (s[k - 1] ^ s[k - 1] >> 30) * 0x6c078965 + k; i = 624; }
+    uint32_t Next()
+    {
+        if (i == 624) {
+            for (uint32_t k = 0; k < 624; k++) { uint32_t y = (s[k] & 0x80000000) | (s[(k + 1) % 624] & 0x7fffffff); s[k] = s[(k + 397) % 624] ^ y >> 1 ^ (y & 1 ? 0x9908b0df : 0); }
+            i = 0;
+        }
+        uint32_t y = s[i++];
+        y ^= y >> 11; y ^= y << 7 & 0x9d2c5680; y ^= y << 15 & 0xefc60000;
+        return y ^ y >> 18;
+    }
+    uint32_t Whole(uint32_t values)
+    {
+        if (!values) return Next();
+        uint64_t p = (uint64_t)Next() * values;
+        if ((uint32_t)p < values) { uint32_t least = (0u - values) % values; while ((uint32_t)p < least) p = (uint64_t)Next() * values; }
+        return (uint32_t)(p >> 32);
+    }
+    float Float() { return (float)(Next() >> 8) * 0x1p-24f; }
+};
+static const uint32_t MARK = 0x4d6f7773;
+static __thread Mt t_mt;
+static Mt* MtOf(uint32_t* g, uint32_t value) { return value == MARK && t_mt.of == g ? &t_mt : nullptr; }
+
 // ---- Whole functions of the game replaced; they are called as before.
 struct Range { int32_t from, to; };
-static int32_t DrawInt(void*, uint32_t* g, const Range* r) { return (int32_t)((uint32_t)r->from + Whole<uint32_t, uint64_t>(*g, (uint32_t)r->to - (uint32_t)r->from + 1)); }
+static int32_t DrawInt(void*, uint32_t* g, const Range* r)
+{
+    uint32_t values = (uint32_t)r->to - (uint32_t)r->from + 1;
+    Mt* m = MtOf(g, *g);
+    return (int32_t)((uint32_t)r->from + (m ? m->Whole(values) : Whole<uint32_t, uint64_t>(*g, values)));
+}
 static uint64_t DrawLong(uint32_t* g, uint64_t from, uint64_t to) { return from + Whole<uint64_t, unsigned __int128>(*g, to - from + 1); }
 extern "C" double mpf_log(double);                            // as the Windows module gives the Windows game
 // normal_distribution<double>: {mean, sigma, the second value kept, is there one}
@@ -92,10 +127,11 @@ static double DrawNormal(Normal* d, uint32_t* g, double mean, double sigma)
 // std::hash: Microsoft's is FNV-1a over the number's bytes, Apple's the number itself. The rest is the game's own, 64 bits wide,
 // and the generator takes the lower 32.
 static const uint64_t GOLD = 0x9e3779b9;
-static uint64_t Hash(uint32_t v) { uint64_t h = 0xcbf29ce484222325; for (int i = 0; i < 4; i++) h = (h ^ (v >> 8 * i & 255)) * 0x100000001b3; return h; }
+static uint64_t Hash(uint32_t v, int bytes = 4) { uint64_t h = 0xcbf29ce484222325; for (int i = 0; i < bytes; i++) h = (h ^ (v >> 8 * i & 255)) * 0x100000001b3; return h; }
 static uint64_t More(uint64_t s) { return GOLD + (s << 6) + (s >> 2); }
 static uint64_t Combine(uint64_t s, uint32_t v) { return s ^ (Hash(v) + More(s)); }
 static uint64_t Rate(uint32_t seed, uint32_t which) { return Combine(Combine(0, seed), which); }
+static uint64_t RateOf(uint32_t seed, uint32_t id, uint32_t index) { uint64_t s = Rate(seed, id); return s ^ (Hash(index, 2) + More(s)); }
 static uint32_t Seed2(uint32_t a, uint32_t b) { return (uint32_t)Combine(Combine(0, a), b); }
 static uint32_t Seed3(uint32_t a, uint32_t b, uint32_t c) { return (uint32_t)Combine(Combine(Combine(0, a), b), c); }
 static uint32_t FloatHash(uint32_t bits) { return (uint32_t)Hash(bits << 1 ? bits : 0); }                                            // -0 is 0
@@ -138,6 +174,8 @@ enum Kind : uint8_t {
     SEED_3,     // of (off, a, b): x<raw> = (a + More(off + GOLD)) ^ (off + GOLD), w<state> = b + More(x<raw>)
     SEED_TOWN,  // of (a, b, c): as SEED_3, a + GOLD in memory
     SEED_RATE,  // of (a, on), all 64 bits, for a number modulo 10000: x<raw> = a + GOLD
+    SEED_PAIR,  // the same of (a, the id and the 16 bits behind it x1 points to), a at [x0+8]
+    SEED_MT,    // str: of (a, on the step), x19 and [x1+40]: the animals' generator
     SEED_1,     // str: of w<raw> alone, the generator's state itself
     SEED_XY,    // of two floats, s<raw> and s<state> (-1: in memory), and a number (on)
 };
@@ -185,6 +223,11 @@ static const Site SITES[] = {
     { 0xd7b6e0, 0x4a08013c, SEED_2, 8, 28, 9, -1, 0, 0 }, { 0xa78578, 0xca080136, SEED_2, 8, 22, 9, -1, 0, 0 },
     { 0xa78740, 0xca160108, SEED_RATE, 22, 8, -1, -1, 0, 436436 }, { 0xa78a88, 0xca080128, SEED_RATE, 8, 8, -1, -1, 0, 436436 },
     { 0xa78814, 0xca080128, SEED_RATE, 8, 8, -1, -1, 0, 12364532 }, { 0xa78c38, 0xca160108, SEED_RATE, 22, 8, -1, -1, 0, 12364532 },
+    // ... and the same weights where the travel times to the places are compared (two functions each calls through a table)
+    { 0xa8b3dc, 0xca080128, SEED_RATE, 8, 8, -1, -1, 0, 436436 }, { 0xa8c874, 0xca090149, SEED_RATE, 9, 9, -1, -1, 0, 12364532 },
+    { 0xa79640, 0xca090108, SEED_PAIR, -1, 8, -1, -1, 0, 0 }, { 0xa8c038, 0xca090108, SEED_PAIR, -1, 8, -1, -1, 0, 0 },
+    { 0xca182c, 0xb9006fe8, SEED_MT, -1, -1, -1, 31, 108, 0 },                               // the animals
+    { 0xbb5760, 0x4a080128, SEED_2, 8, 8, 9, -1, 0, 0 }, { 0x390af58, 0x4a080128, SEED_2, 8, 8, 9, -1, 0, 0 },   // a building made by a command, by a script
     { 0xfe6128, 0xb9005be8, SEED_1, 27, -1, -1, 31, 88, 0 }, { 0x4ec3dc, 0x1b0a2d2a, SEED_XY, 2, 10, 0, -1, 0, 0x44572176 }, { 0x4ec478, 0x1b092388, SEED_XY, 11, 8, 0, -1, 0, 0xfd6ea13c },
     { 0x4ec510, 0x0b0a012a, SEED_XY, 11, 10, 0, -1, 0, 0x0c1c011e }, { 0x4ec58c, 0x0b080128, SEED_XY, 11, 8, -1, 29, -176, 0x457b8794 },
     // trees
@@ -283,7 +326,7 @@ extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs
         r->x[23] = At<uint64_t>(At<uint64_t>(sp, 216), r->x[0] * 8);
         return;
     }
-    case KEEP: { uint32_t g = (uint32_t)r->x[s.state]; Accept(g); r->x[s.state] = g; *kept = g; return; }
+    case KEEP: if (Mt* m = MtOf(kept, *kept)) { r->x[s.state] = (m->Next() >> 8) * 127 + 1; return; } else { uint32_t g = (uint32_t)r->x[s.state]; Accept(g); r->x[s.state] = g; *kept = g; return; }
     case KEEP_2: {
         uint32_t g = (uint32_t)r->x[s.raw];
         Accept(g); r->x[s.raw] = g;
@@ -293,6 +336,8 @@ extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs
     case SEED_K: r->x[s.to] = Seed2((uint32_t)s.off, (uint32_t)(r->x[s.raw] - More((uint32_t)s.off + GOLD))); return;
     case SEED_2: { uint64_t a = r->x[s.raw]; r->x[s.to] = Seed2((uint32_t)(a - GOLD), (uint32_t)(r->x[s.state] - More(a))); return; }
     case SEED_RATE: r->x[s.to] = Rate((uint32_t)(r->x[s.raw] - GOLD), s.on); return;
+    case SEED_PAIR: r->x[s.to] = RateOf(At<uint32_t>(r->x[0], 8), At<uint32_t>(r->x[1]), At<uint16_t>(r->x[1], 4)); return;
+    case SEED_MT: t_mt.of = kept; t_mt.Start(Seed2((uint32_t)r->x[19], At<uint32_t>(r->x[1], 40))); *kept = MARK; return;
     case SEED_3: case SEED_TOWN: {
         uint64_t a = s.kind == SEED_3 ? (uint64_t)s.off + GOLD : At<uint64_t>((uint64_t)(uintptr_t)kept), b = r->x[s.raw];
         r->x[s.to] = Seed3((uint32_t)(a - GOLD), (uint32_t)((b ^ a) - More(a)), (uint32_t)(r->x[s.state] - More(b)));
@@ -318,6 +363,12 @@ extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs
     case PAIR: {
         uint32_t g = Before(Before(*kept));
         float f[2];
+        if (Mt* m = MtOf(kept, g)) {                           // the two numbers taken from the mark are none
+            for (float& v : f) v = m->Float();
+            put(f, 8);
+            *kept = MARK;
+            return;
+        }
         for (float& v : f) { Next(g); v = Turn(Accept(g)); }
         put(f, 8);
         *kept = g;

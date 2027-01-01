@@ -127,6 +127,36 @@ static const Word SEEDS[] = {
 static const Word ANIMALS[] = {
     { 0xc9ee8c, 0x5400668d, 0 }, { 0xc9ee90, 0x7102073f, 0 }, { 0xc9ee94, 0x540000e3, 0x14000007 }, { 0xc9eeb0, 0x910343e0, 0 }, { 0xc9eebc, 0xaa1903e3, 0 },
 };
+// The animals' figures (Windows: InstallAnimCache464). AnimalMoveSystem keeps an entry per animal, its box and its model's group, made from
+// its components when it is told they changed: in the copy of the world from the copy's old ones. So it is made again: EntityToBeRemoved
+// (c9e7b0), then EntityAdded (c9d52c: the system, the engine, the entity) for each, as the update (c9ecec) begins. Windows does it once a
+// batch of steps, here it is every step: the same where a batch is one step (speed 1), and an entry that was right stays as it is.
+typedef void (*EntityFn)(uint64_t system, uint64_t engine, uint32_t entity);
+static EntityFn g_animalOut, g_animalIn;
+static void Animals(uint64_t system, uint64_t engine, int32_t n)
+{
+    if (n <= 0 || n > 262144) return;
+    const uint8_t* list = At<const uint8_t*>(At<uint64_t>(system, 8));                          // 16 bytes each, the entity first
+    uint32_t* ids = (uint32_t*)malloc((size_t)n * 4);
+    if (!ids) return;
+    for (int32_t i = 0; i < n; i++) memcpy(ids + i, list + (size_t)i * 16, 4);
+    for (int32_t i = 0; i < n; i++) { g_animalOut(system, engine, ids[i]); g_animalIn(system, engine, ids[i]); }
+    free(ids);
+}
+TAKEN(mpfever_animals, mpfever_animals_do, "x8");
+void mpfever_animals_do(Regs* r)
+{
+    memset(r->q[8] + 4, 0, 12); memcpy(r->q[8], r->q[0], 4);    // fmov s8,s0 ; mov x25,x2 ; mov x19,x1 ; mov x20,x0
+    r->x[25] = r->x[2]; r->x[19] = r->x[1]; r->x[20] = r->x[0];
+    Animals(r->x[0], r->x[1], (int32_t)r->x[2]);
+    r->pc = (uint64_t)(uintptr_t)(g_game + 0xc9ed24);
+}
+static const Word ANIMAL_FIGURES[] = {
+    { 0xc9ecec, 0x6db82beb, 0 }, { 0xc9ed14, 0x1e204008, 0 }, { 0xc9ed18, 0xaa0203f9, 0 }, { 0xc9ed1c, 0xaa0103f3, 0 }, { 0xc9ed20, 0xaa0003f4, 0 }, { 0xc9ed24, 0xf9401408, 0 },
+    { 0xc9d52c, 0xd10543ff, 0 }, { 0xc9d550, 0xaa0203f5, 0 }, { 0xc9d554, 0xaa0103f6, 0 }, { 0xc9d558, 0xaa0003fa, 0 }, { 0xc9d55c, 0x91016000, 0 },
+    { 0xc9e7b0, 0xd10103ff, 0 }, { 0xc9e7c4, 0xaa0203f4, 0 }, { 0xc9e7c8, 0xaa0103f5, 0 }, { 0xc9e7cc, 0x91016000, 0 },
+};
+static const Jump ANIMAL_FIGURES_AT[] = { { 0xc9ed14, 8, mpfever_animals } };
 static const Word FREE_IDS[] = {
     { 0x42c7228, 0xa94fa269, 0 }, { 0x42c7238, 0xa94e2e6a, 0 }, { 0x42c7258, 0xf940da6e, 0 }, { 0x42c725c, 0xa94055d4, 0 }, { 0x42c7260, 0xcb1402a1, 0 }, { 0x42c7264, 0xd34afd2e, 0 }, { 0x42c7268, 0xd37df1c0, 0 }, { 0x42c7274, 0xf8606942, 0 },
 };
@@ -154,6 +184,7 @@ static const Fix FIXES[] = {
     { MAC_40464, "persons leaving", "MPFEVER_NOORDER", WORDS(LEAVE), WORDS(LEAVE_AT) },
     { MAC_40464, "persons arriving", "MPFEVER_NOORDER", WORDS(ARRIVE), WORDS(ARRIVE_AT) },
     { MAC_40464, "animals in one piece", "MPFEVER_NOANIMALSERIAL", WORDS(ANIMALS), NONE },
+    { MAC_40464, "animals' figures", "MPFEVER_ANIMALCACHE", WORDS(ANIMAL_FIGURES), WORDS(ANIMAL_FIGURES_AT) },
 };
 
 static uint32_t* Code(const GameImage& g, uint32_t at) { return (uint32_t*)(uintptr_t)(g.base + at); }
@@ -189,12 +220,13 @@ void FixEngine(const GameImage& g, void (*say)(const char*), void (*later)(const
     g_later = later;
     int known = 0;
     g_game = g.base;
+    g_animalIn = (EntityFn)(uintptr_t)(g.base + 0xc9d52c); g_animalOut = (EntityFn)(uintptr_t)(g.base + 0xc9e7b0);
     for (const Fix& f : FIXES) {
         if (strcasecmp(f.build, g.id)) continue;
         known++;
         char m[200];
         const char* e = getenv(f.off);
-        if (e && *e && (*e == '0' || strcmp(f.off, "MPFEVER_FRESHIDS"))) {          // (that one is turned off with 0, as on Windows)
+        if (e && *e && (*e == '0' || !strncmp(f.off, "MPFEVER_NO", 10))) {          // (the others are turned off with 0, as on Windows)
             snprintf(m, sizeof(m), "engine: %s: off (%s)", f.name, f.off); say(m); continue; }
         const char* why = Compare(g, f);
         if (!why) why = Make(g, f);

@@ -4,6 +4,7 @@
 #include "../unix/engine_draws.cpp"
 #include <sys/mman.h>
 #include <algorithm>
+#include <random>
 #include <vector>
 
 static int g_refuse = -1, g_patches = 0;
@@ -102,6 +103,63 @@ static void Draws()
         sum += x; square += (x - 3) * (x - 3);
     }
     Check(ok && sum / 1e5 > 2.97 && sum / 1e5 < 3.03 && square / 1e5 > 3.9 && square / 1e5 < 4.1, "normal distribution: numbers taken, mean and spread");
+}
+
+// The animals' generator: the standard's mt19937 (its 10000th number is given there), a float of its upper 24 bits, and an int as the
+// Windows game's code at fef71e has it. Each of the four kinds of place, called as the code at one of them would, on one state after the other.
+static uint32_t WinInt32(std::mt19937& e, uint32_t n)
+{
+    uint64_t p = e() * (uint64_t)n;
+    if ((uint32_t)p <= n - 1) { uint32_t t = (0u - n) % n; while (t > (uint32_t)p) p = e() * (uint64_t)n; }
+    return (uint32_t)(p >> 32);
+}
+static void AnimalDraws()
+{
+    alignas(16) static uint8_t m[8192];
+    Regs& r = *(Regs*)m;
+    uint64_t sp = (uint64_t)(uintptr_t)m + 928 + 160;
+    uint32_t* state = &At<uint32_t>(sp, 108);
+    size_t seed = 0, keep = 0, turn = 0, pair[2] = { 0, 0 };
+    for (size_t i = 0; i < COUNT; i++) {
+        if (SITES[i].at == 0xca182c) seed = i; else if (SITES[i].at == 0xca1b38) keep = i; else if (SITES[i].at == 0xca1b5c) turn = i;
+        else if (SITES[i].at == 0xe1c158) pair[0] = i; else if (SITES[i].at == 0xe1c2ec) pair[1] = i;
+    }
+    auto at = [&](size_t i) { r.x[30] = (uint64_t)(uintptr_t)g_code + WayAt(i) + 8; mpfever_draw_do(&r); };
+    auto low = [&](int q, int k) { float f; memcpy(&f, r.q[q] + 4 * k, 4); return f; };
+    std::mt19937 first;
+    first.discard(9999);
+    Mt one; one.Start(5489); for (int i = 0; i < 9999; i++) one.Next();
+    bool ok = first() == 4123659995u && one.Next() == 4123659995u;
+    for (uint32_t step = 36000; step < 36050; step++) {
+        uint32_t context[11] = { 0 };
+        context[10] = step;
+        memset(&r, 0, sizeof(r));
+        r.x[1] = (uint64_t)(uintptr_t)context; r.x[8] = 12345;
+        at(seed);
+        std::mt19937 e(WinLast(WinFirst(0), step));
+        for (uint32_t i = 0; i < 3000; i++) {
+            if (i % 3 == 0) {
+                r.x[8] = Step(*state);                         // what the game's code makes of the mark
+                at(keep); r.x[8]--; at(turn);
+                ok &= low(1, 0) == (float)(int32_t)(e() >> 8) * 0x1p-24f;
+            } else if (i % 3 == 1) {
+                size_t k = pair[i & 1];
+                r.x[0] = r.x[20] = (uint64_t)(uintptr_t)state;
+                *state = Step(Step(*state));
+                at(k);
+                float x = (float)(int32_t)(e() >> 8) * 0x1p-24f, y = (float)(int32_t)(e() >> 8) * 0x1p-24f;
+                ok &= low(SITES[k].to, 0) == x && low(SITES[k].to, 1) == y;
+            } else {
+                uint32_t n = i % 2 ? 1 + i % 40 : 0xfffffff0u - i * 1000003;
+                Range a = { 0, (int32_t)(n - 1) };
+                ok &= (uint32_t)DrawInt(nullptr, state, &a) == WinInt32(e, n);
+            }
+        }
+    }
+    uint32_t other = MARK, g = MARK;
+    Range a = { 0, 99 };
+    ok &= (uint32_t)DrawInt(nullptr, &other, &a) == WinInt(g, 100) && other == g;             // the mark elsewhere is a number as any
+    Check(ok, "the animals' draws: as mt19937 on Windows");
 }
 
 // ---- Runs code with every register given, until it comes to the place left for it
@@ -243,6 +301,7 @@ static void Place(const Site& s)
     }
     if (IsSeed(s.kind)) {                                      // the registers as the Mac game's code has them: a number is its own hash
         auto wide = [](uint32_t v) { return (uint64_t)(int64_t)(int32_t)v; };
+        static uint32_t self[11];
         auto more = [](uint64_t v) { return (v << 6) + (v >> 2) + 0x9e3779b9; };
         for (uint32_t i = 0; i < 400; i++) {
             uint32_t a = s.kind == SEED_K || s.kind == SEED_3 ? (uint32_t)s.off : i % 5 ? i * 7919 : 0u - i, b = i % 7 ? i * 104729 : 0u - 1 - i, c = i % 11 ? i : 0xffffffffu;
@@ -254,6 +313,15 @@ static void Place(const Site& s)
             if (s.kind == SEED_K) { r.x[s.raw] = (uint32_t)(b + more(s1)); want = WinLast(WinFirst(a), b); }
             if (s.kind == SEED_2) { r.x[s.raw] = s1; r.x[s.state] = (uint32_t)(b + more(s1)); want = WinLast(WinFirst(a), b); }
             if (s.kind == SEED_RATE) { r.x[s.raw] = s1; want = WinNext(WinFirst(a), s.on); }      // 64 bits: a number modulo 10000 follows
+            if (s.kind == SEED_PAIR) {
+                static uint32_t id[2];
+                self[2] = a; id[0] = b; id[1] = i * 40503;
+                r.x[0] = (uint64_t)(uintptr_t)self; r.x[1] = (uint64_t)(uintptr_t)id;
+                uint64_t before = WinNext(WinFirst(a), b), h = 0xcbf29ce484222325ull;
+                for (int k = 0; k < 2; k++) h = (h ^ (id[1] >> 8 * k & 255)) * 0x100000001b3ull;
+                want = before ^ (h + more(before));
+            }
+            if (s.kind == SEED_MT) { self[10] = b; r.x[19] = a; r.x[1] = (uint64_t)(uintptr_t)self; want = MARK; }
             if (s.kind == SEED_3 || s.kind == SEED_TOWN) { r.x[s.raw] = s2; r.x[s.state] = (uint32_t)(c + more(s2)); want = WinLast(WinNext(WinFirst(a), b), c); }
             if (s.kind == SEED_TOWN) At<uint64_t>((uint64_t)(uintptr_t)base, (uint64_t)(int64_t)s.off) = s1;
             if (s.kind == SEED_1) { r.x[s.raw] = i + 1; want = WinHash(i + 1) % 0x7fffffff; if (!want) want = 1; }
@@ -269,7 +337,7 @@ static void Place(const Site& s)
             if (s.to >= 0) o.x[s.to] = want;
             mpf_test_now = &r; mpf_test_run(&r);
             if (!Same(r, o, s, "a start value")) return;
-            if (s.kind == SEED_1 && kept != want) { printf("  another state at %#x\n", s.at); g_bad++; return; }
+            if ((s.kind == SEED_1 || s.kind == SEED_MT) && kept != want) { printf("  another state at %#x\n", s.at); g_bad++; return; }
         }
         return;
     }
@@ -380,6 +448,7 @@ int main()
         mprotect(g_mem, SIZE, PROT_READ | PROT_WRITE);
         memcpy(g_mem + a, &was, 4);
     }
+    AnimalDraws();
     Check(!g_bad, "every place run: the number, the generator's state, the other registers and the stack");
     mprotect(g_mem, SIZE, PROT_READ | PROT_EXEC);
     __builtin___clear_cache((char*)g_mem + WHOLE[2].at, (char*)g_mem + WHOLE[2].at + 16);
