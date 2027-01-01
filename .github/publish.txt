@@ -1,5 +1,5 @@
 0.9.18.1
-**Testversion / test version.** Inoffizielle Portierung von [MPFever](https://github.com/dkdknight/MPFever) / unofficial port of MPFever.
+**Testversion / test version.** Offizielle Portierung von [MPFever](https://github.com/dkdknight/MPFever) / official port of MPFever.
 
 ## Deutsch
 
