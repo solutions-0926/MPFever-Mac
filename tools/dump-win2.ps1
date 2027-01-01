@@ -1,6 +1,7 @@
 # The machine code of a few more functions of the Windows game, for docs/NATIVE_INTEGRATION.md: what plants the game's new trees (the
 # functions that name "reforestation" or "forest_mask", the ones given to Lua beside those names, and what they call), and where an
-# event makes several persons draw numbers one after the other (found by the constants of their start values).
+# event makes several persons draw numbers one after the other (found by the constants of their start values),
+# and how a person's new destination is chosen.
 # It only READS the game's program and writes one text file to the desktop. Nothing about the player, their savegames or their account.
 param([string]$Game = 'C:\Program Files (x86)\Steam\steamapps\common\Transport Fever 3\TransportFever3.exe', [string]$Out = '')
 $ErrorActionPreference = 'Stop'
@@ -48,6 +49,10 @@ public static class MPFeverDump2 {
                     int x = q + toRva + 4 + U(q), j = Start(x); if (j >= 0) { Say(j, "beside:" + (q + toRva).ToString("x")); root.Add(j); continue; }
                     int y = Off(x); if (y < 0 || y >= t0 && y < t1) continue;
                     for (int z = 0; z < 12 && y + 8 * z + 8 <= d.Length; z++) { long p = BitConverter.ToInt64(d, y + 8 * z) - image; if (p <= 0 || p > int.MaxValue) continue; j = Start((int)p); if (j >= 0) { Say(j, "beside:" + (q + toRva).ToString("x")); root.Add(j); } } } } }
+        if (U(pe + 8) == 0x6b226566) {                              // build 40464: how a person's new destination is chosen, and what calls it
+            foreach (int a in new int[] { 0x52160, 0xd1610, 0x15ce80, 0x1d9d30, 0x24a250, 0x27d020, 0x280740, 0x2e25c0, 0x337510, 0x3492f0, 0x34a2a0, 0x3ec7f0, 0x4022a0, 0x44b3e0, 0xd57380, 0xd58d00, 0xdd0bb0, 0xdf24b0, 0xdf2ed0, 0xdf3ce0, 0xdf40f0, 0xeb4eb0, 0x106ede0, 0x10a2db0, 0x10b4e00, 0x10c72d0, 0x10c7e80, 0x10c82b0, 0x10ccd30, 0x10d0bf0, 0x10d1270, 0x10d6150, 0x10d6900, 0x10d8cb0, 0x10da280, 0x10db810, 0x10dbb70, 0x10e1c40, 0x46c3a70, 0x46ca170, 0x46d95d0, 0x4ffb380 }) { int j = Start(a); if (j >= 0) { Say(j, "persons"); root.Add(j); } }
+            for (int o = t0 + 3; o < t1; o++) { bool lea = d[o - 2] == 0x8D && (d[o - 1] & 0xC7) == 5; if (!lea && d[o - 1] != 0xE8) continue;
+                int x = o + toRva + 4 + U(o); if (x == 0x10cd5a0 || x == 0x10c9b90 || x == 0xd507e0) { int i = Fun(o + toRva); if (i >= 0) { Say(i, "uses:" + x.ToString("x")); root.Add(i); } } } }
         int count = 0, left = 0; long total = 0; HashSet<int> done = new HashSet<int>();
         using (StreamWriter w = new StreamWriter(output, false, new ASCIIEncoding())) {
             w.Write("mpfever-win2 1\nsize " + d.Length + "\nstamp " + U(pe + 8).ToString("x") + "\n");

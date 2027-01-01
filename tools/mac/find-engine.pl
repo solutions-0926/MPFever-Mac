@@ -9,8 +9,8 @@
 #   perl find-engine.pl rest                              the functions that shuffle a list (they call the library's 100790770) and what
 #                                                         is still missing for the tick epochs, into mpfever-rest.txt
 #   perl find-engine.pl forest                            what plants the game's new trees: the functions that name "reforestation" or
-#                                                         "forest_mask", the ones given to Lua beside those names, and what they call,
-#                                                         into mpfever-forest.txt
+#                                                         "forest_mask", the ones given to Lua beside those names, how a person's new
+#                                                         destination is chosen, and what they call, into mpfever-forest.txt
 #
 # The report: the build's UUID, which functions belong to which of the engine's units, who calls them, and the machine code of the
 # ones looked for. Nothing about the player, their savegames or their account.
@@ -91,6 +91,8 @@ if ($draws eq 'forest') {
             my @to = ($to); my ($s) = grep { $_->{seg} =~ /^__DATA/ && $_->{type} != 1 && $to >= $_->{addr} && $to + 96 <= $_->{addr} + $_->{size} } @sec;
             push @to, map { my $v = $_ % 68719476736; $v < $base ? $v + $base : $v } unpack('Q<12', at($s->{off} + $to - $s->{addr}, 96)) if $s && $s->{off};
             for (@to) { my $j = $isfun->($_); if ($j >= 0) { $root{$j} = 1; $say->($j, sprintf 'beside:%x', $f + 4 * $k) } } } }
+    for (0x100a87518, 0x100b0a030, 0x100b090e0, 0x100b08888, 0x100b07f40, 0x100b08fa8, 0x100b0a620, 0x100d75b48, 0x100d62774, 0x100d3b244, 0x100d7b0ec, 0x100d7f248, 0x100d7f3f0, 0x100d81940, 0x100d6c164, 0x1005a29a0, 0x10029ba5c, 0x10029bbe0, 0x10029bd68, 0x1009fdd28, 0x10065ed70, 0x100b0d894) {                                                  # how a person's new destination and the way there are chosen (build 40464)
+        next if $uuid ne '70a1052008dc3f2ab339c17d98fe7661'; my $j = $isfun->($_); if ($j >= 0) { $root{$j} = 1; $say->($j, 'persons') } }
     my ($total, $count, $left, %done) = (0, 0, 0); my @now = sort { $a <=> $b } keys %root;
     for my $depth (0 .. 5) { my @next;
         for my $i (@now) { next if $done{$i}++; my $z = fend($i) - $fun[$i]; my $c = $n{ $fun[$i] } || 0;
