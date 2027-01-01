@@ -100,5 +100,29 @@ sp = run("NOW = 1000000; GAMESPEED = 2; G.session.speedAt = NOW + 12 * STEP; G.s
 stop = run("return G.lastStopAt")
 check("a pause to come after the change's step: the speed before and the stop at the change first", sp == 2 and stop == 1000000 + 12 * 200, (sp, stop))
 
+# a game without the native stop point (the Mac's own): it stops by asking for speed 0 and comes to the change's step by exact steps
+got = run("""G.nstopOk = function() return false end
+  O.steps = function() end
+  overshootReserve = function() return 2 * (G.session.speed or 1) + 1 end
+  local out = {}
+  for _, c in ipairs({ { 1, 2 }, { 1, 4 }, { 2, 4 }, { 4, 2 }, { 4, 1 }, { 2, 1 } }) do
+    NOW = 1000000; GAMESPEED = c[1]
+    local at = NOW + 24 * STEP
+    G.peers.host.t = NOW + 4000 * STEP
+    G.session.pauseAt, G.session.speedFrom, G.session.speed, G.session.speedAt = nil, c[1], c[2], at
+    local stoodAt, wrong, left = nil, nil, 0
+    for i = 1, 200 do
+      local want = PACING()
+      if want == 0 and GAMESPEED == 0 and G.wantSteps and G.wantSteps > 0 then NOW = NOW + G.wantSteps * STEP
+      else NOW = NOW + GAMESPEED * STEP end
+      if NOW == at then stoodAt = NOW end
+      GAMESPEED = want
+      if NOW < at and want > c[1] then wrong = want end
+    end
+    out[#out + 1] = c[1] .. ">" .. c[2] .. ((GAMESPEED == c[2] and NOW > at + 50 * STEP and stoodAt == at and not wrong) and " ok" or (" speed " .. GAMESPEED .. " at " .. (NOW - at) / STEP .. " steps, stood at " .. tostring(stoodAt and (stoodAt - at) / STEP)))
+  end
+  return table.concat(out, ", ")""")
+check("without the native stop point: every change is made at its step, then the game goes on at the new speed", got == "1>2 ok, 1>4 ok, 2>4 ok, 4>2 ok, 4>1 ok, 2>1 ok", got)
+
 print(("FAILED: " + str(len(fails))) if fails else "ALL PASSED")
 sys.exit(1 if fails else 0)

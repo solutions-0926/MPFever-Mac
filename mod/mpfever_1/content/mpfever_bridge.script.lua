@@ -6803,7 +6803,9 @@ local function pacing()
 	local spdNow = G.speedNow(now)
 	-- (before a pause's step too; at the change's step the stop stays until the engine runs at the new speed: the speed command
 	-- reaches the engine at a later handshake than the stop point, and a batch begun meanwhile would make the old speed's steps)
-	if s.speedAt and (s.pauseAt == nil or s.speedAt < s.pauseAt) and (now < s.speedAt or (now == s.speedAt and (s.speed or 0) > 0 and gameSpeed() ~= s.speed)) then
+	-- (only where the native module keeps the stop point: without it, the native Mac game, a stop is the speed 0 asked here. The engine
+	-- never ran at the new speed then, and the game stood at the change's step for good: seen on 2026-12-31, x4 at t=2113600)
+	if s.speedAt and (s.pauseAt == nil or s.speedAt < s.pauseAt) and (now < s.speedAt or (G.nstopOk() and now == s.speedAt and (s.speed or 0) > 0 and gameSpeed() ~= s.speed)) then
 		if stopAt == nil or s.speedAt < stopAt then stopAt = s.speedAt end
 	end
 	-- paused, but an action stamped later (another game stopped further): catch up to it, one step at a time

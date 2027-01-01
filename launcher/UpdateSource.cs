@@ -11,7 +11,7 @@ namespace MPFever
         public const bool Prereleases = true;
         /// <summary>The build of this port within one MPFever version: 0.9.18, revision 2 is published as 0.9.18.2. One more for each
         /// release; from 1 again with a new MPFever version. The players' versions are compared without it, as before.</summary>
-        public const int Revision = 1;
+        public const int Revision = 2;
         public static string Current => MainForm.Version + (Revision > 0 ? "." + Revision : "");
         /// <summary>The players' archive by its exact name: the release holds the Mac's .zip files as well.</summary>
         public const string WindowsPackage = "MPFever-Windows-x64.zip";
