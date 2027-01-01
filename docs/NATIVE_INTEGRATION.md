@@ -131,6 +131,12 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     made of its position as two `float`; the trees' 13 draws (15 places) follow. 120 places now. `MPFEVER_NOSEEDS=1` leaves the
     start values alone. The counterparts of `100a782dc` and `100bbf128` in the Windows game were not read: they follow the same
     scheme. Tried outside the game only: **not yet in the game**.
+  - **Fresh ids** (Windows: `InstallFreshIds464`). In the session of 2027-01-01 the two worlds were alike in every measure until 21
+    buses were bought: they were 58505 and on in the Windows game, 32703, 32754, ... (ids freed before) in the Mac's. AddEntity
+    (`1042c80a8`) now passes the queue of freed ids over for a vehicle bought (`103b1a608`), an entity of its own (`100bb5c00`) and a
+    line (`100bbae54`) made by a command, and in the other copy of the world (`1042d03d8`) when the id recorded is its count.
+    native.log: "fresh id: a vehicle bought gets ...". `MPFEVER_FRESHIDS=0` on every game: off. Tried outside the game only:
+    **not yet in the game**.
   - Known and left: where the game takes `std::default_random_engine`, Windows has `mt19937` and the Mac `minstd_rand`. Animals'
     movement (`100ca1784`, Windows `feee20`) and the look of town buildings (`100f5b220`, `13e9820`) therefore still differ.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in

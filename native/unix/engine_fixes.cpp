@@ -47,6 +47,39 @@ void mpfever_free_ids_do(Regs* r)
     r->pc = (uint64_t)(uintptr_t)(g_game + 0x42c7268);
 }
 
+// Fresh ids (Windows: InstallFreshIds464, fresh_ids.h). Which ids wait in the queue can differ between two games for some steps: a
+// vehicle bought, a line or an entity of its own that a command makes gets a new id, the count of all there ever were, whatever waits.
+// (Seen on 2027-01-01: 21 buses bought were 58505 and on in the Windows game, 32703, 32754, ... in the Mac's.) AddEntity (1042c80a8)
+// reads the queue's size once, at 42c80e0, nothing called before: who called it is still in x30. The other copy of the world makes the
+// entity again from a record (x27, the id at +4): there the queue is passed over when that id is the copy's count.
+static const uint32_t FRESH[] = { 0x3b1aedc, 0xbb5ca4, 0xbbaf9c }, FRESH_COPY = 0x42d0614;    // BuyVehicle, CustomEntityCreate, LineCreate
+static void (*g_later)(const char*);
+static int g_freshSaid;
+static bool FreshId(const Regs* r, uint64_t e)
+{
+    int64_t bytes = At<int64_t>(e, 0x98) - At<int64_t>(e, 0x90), count = bytes / 24;
+    uint64_t from = r->x[30] - (uint64_t)(uintptr_t)g_game;
+    if (bytes <= 0 || bytes % 24 || !At<uint64_t>(e, 0x100)) return false;
+    if (from == FRESH_COPY) return At<int32_t>(r->x[27], 4) == count;
+    if (from != FRESH[0] && from != FRESH[1] && from != FRESH[2]) return false;
+    if (g_later && __atomic_fetch_add(&g_freshSaid, 1, __ATOMIC_RELAXED) < 30) {
+        char m[120];
+        snprintf(m, sizeof(m), "fresh id: %s gets %lld (%llu waiting in the queue)", from == FRESH[0] ? "a vehicle bought" : from == FRESH[1] ? "a command's own entity" : "a line",
+            (long long)count, (unsigned long long)At<uint64_t>(e, 0x100));
+        g_later(m);
+    }
+    return true;
+}
+TAKEN(mpfever_fresh_id, mpfever_fresh_id_do, "x11");
+void mpfever_fresh_id_do(Regs* r)
+{
+    uint64_t e = r->x[19];                                     // ldr x9,[x19,#256] ; cbz x9,<the count> ; ldr x8,[x19,#224] ; ldr x10,[x19,#248]
+    bool fresh = FreshId(r, e);
+    r->x[9] = fresh ? 0 : At<uint64_t>(e, 0x100);
+    if (r->x[9]) { r->x[8] = At<uint64_t>(e, 0xe0); r->x[10] = At<uint64_t>(e, 0xf8); }
+    r->pc = (uint64_t)(uintptr_t)(g_game + (r->x[9] ? 0x42c80f0 : 0x42c81d0));
+}
+
 // The persons and cargo that leave a building (two lists) and the persons that arrive: each list is told to the other systems, which
 // draw for one after the other. In the ids' order, as on Windows. The four instructions: ldr x8,[x28,#field] ; cbz x8,<nobody
 // listens> ; ldr x0,[x8,#8] ; cbz x0,<an empty function>
@@ -98,6 +131,10 @@ static const Word FREE_IDS[] = {
     { 0x42c7228, 0xa94fa269, 0 }, { 0x42c7238, 0xa94e2e6a, 0 }, { 0x42c7258, 0xf940da6e, 0 }, { 0x42c725c, 0xa94055d4, 0 }, { 0x42c7260, 0xcb1402a1, 0 }, { 0x42c7264, 0xd34afd2e, 0 }, { 0x42c7268, 0xd37df1c0, 0 }, { 0x42c7274, 0xf8606942, 0 },
 };
 static const Jump FREE_IDS_AT[] = { { 0x42c7258, 14, mpfever_free_ids } };
+static const Word FRESH_IDS[] = {
+    { 0x42c80a8, 0xa9bb67fa, 0 }, { 0x42c80bc, 0x910103fd, 0 }, { 0x42c80c0, 0xf940d808, 0 }, { 0x42c80c8, 0xaa0003f3, 0 }, { 0x42c80d4, 0x54000061, 0 }, { 0x42c80dc, 0x36002208, 0 }, { 0x42c80e0, 0xf9408269, 0 }, { 0x42c80e4, 0xb4000769, 0 }, { 0x42c80e8, 0xf9407268, 0 }, { 0x42c80ec, 0xf9407e6a, 0 }, { 0x42c80f0, 0xd347fd4b, 0 }, { 0x42c813c, 0xf9404a68, 0 }, { 0x42c8140, 0x52800309, 0 }, { 0x42c81d0, 0xaa1303e0, 0 }, { 0x42c81d4, 0xa9c92014, 0 }, { 0x42c81d8, 0xf9400809, 0 }, { 0x42c81e4, 0xb201f3eb, 0 }, { 0x3b1aed8, 0x941eb474, 0 }, { 0xbb5ca0, 0x94dc4902, 0 }, { 0xbbaf98, 0x94dc3444, 0 }, { 0x42d0610, 0x97ffdea6, 0 }, { 0x42d0614, 0xb9400768, 0 }, { 0x42d0618, 0x6b08001f, 0 },
+};
+static const Jump FRESH_IDS_AT[] = { { 0x42c80e0, 11, mpfever_fresh_id } };
 static const Word LEAVE[] = {
     { 0xd44cdc, 0xa944a7e8, 0 }, { 0xd44ce0, 0xeb09011f, 0 }, { 0xd44ce4, 0x54000100, 0 }, { 0xd44ce8, 0xf9401b88, 0 }, { 0xd44cec, 0xb40000c8, 0 }, { 0xd44cf0, 0xf9400500, 0 }, { 0xd44cf4, 0xb40003c0, 0 }, { 0xd44cf8, 0x9100c3e8, 0 }, { 0xd44cfc, 0x91006101, 0 }, { 0xd44d00, 0x97ff6f35, 0 }, { 0xd44d04, 0xa94327e8, 0 }, { 0xd44d08, 0xeb09011f, 0 }, { 0xd44d0c, 0x540000e0, 0 }, { 0xd44d10, 0xf9401788, 0 }, { 0xd44d14, 0xb40000a8, 0 }, { 0xd44d18, 0xf9400500, 0 }, { 0xd44d1c, 0xb40003a0, 0 }, { 0xd44d20, 0x9100c3e1, 0 }, { 0xd44d24, 0x97ff6f2c, 0 },
 };
@@ -113,6 +150,7 @@ static const Fix FIXES[] = {
     { MAC_40464, "town street field", "MPFEVER_NOTOWNFIELD", WORDS(TOWN_FIELD), NONE },
     { MAC_40464, "seeds from the steps", "MPFEVER_NOORDER", WORDS(SEEDS), NONE },
     { MAC_40464, "free ids", "MPFEVER_NOORDER", WORDS(FREE_IDS), WORDS(FREE_IDS_AT) },
+    { MAC_40464, "fresh ids", "MPFEVER_FRESHIDS", WORDS(FRESH_IDS), WORDS(FRESH_IDS_AT) },
     { MAC_40464, "persons leaving", "MPFEVER_NOORDER", WORDS(LEAVE), WORDS(LEAVE_AT) },
     { MAC_40464, "persons arriving", "MPFEVER_NOORDER", WORDS(ARRIVE), WORDS(ARRIVE_AT) },
     { MAC_40464, "animals in one piece", "MPFEVER_NOANIMALSERIAL", WORDS(ANIMALS), NONE },
@@ -146,8 +184,9 @@ static const char* Make(const GameImage& g, const Fix& f)
     return "the system refused the change";
 }
 
-void FixEngine(const GameImage& g, void (*say)(const char*))
+void FixEngine(const GameImage& g, void (*say)(const char*), void (*later)(const char*))
 {
+    g_later = later;
     int known = 0;
     g_game = g.base;
     for (const Fix& f : FIXES) {
@@ -155,7 +194,8 @@ void FixEngine(const GameImage& g, void (*say)(const char*))
         known++;
         char m[200];
         const char* e = getenv(f.off);
-        if (e && *e) { snprintf(m, sizeof(m), "engine: %s: off (%s)", f.name, f.off); say(m); continue; }
+        if (e && *e && (*e == '0' || strcmp(f.off, "MPFEVER_FRESHIDS"))) {          // (that one is turned off with 0, as on Windows)
+            snprintf(m, sizeof(m), "engine: %s: off (%s)", f.name, f.off); say(m); continue; }
         const char* why = Compare(g, f);
         if (!why) why = Make(g, f);
         if (why) snprintf(m, sizeof(m), "engine: %s: NOT fixed: %s", f.name, why);
@@ -166,5 +206,5 @@ void FixEngine(const GameImage& g, void (*say)(const char*))
     if (!known) say("engine: no fixes: this build of the game is not known");
 }
 #else
-void FixEngine(const GameImage&, void (*say)(const char*)) { say("engine: no fixes: ARM64 builds of the game only"); }
+void FixEngine(const GameImage&, void (*say)(const char*), void (*)(const char*)) { say("engine: no fixes: ARM64 builds of the game only"); }
 #endif

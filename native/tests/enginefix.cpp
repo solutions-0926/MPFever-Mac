@@ -110,6 +110,35 @@ static void Lists(bool fixed)
         if (memcmp(ids, fixed ? order : as, 24)) Check(false, "a list told: in the ids' order");
     }
 }
+// AddEntity's question for the queue's size: what each caller gets, with and without ids waiting
+static void Fresh(bool fixed)
+{
+    Engine e;
+    auto set = [&](uint64_t waiting) {
+        memset(&e, 0, sizeof(e));
+        uint64_t p = (uint64_t)(uintptr_t)&e;
+        At<uint64_t>(p, 0x90) = 0x1000; At<uint64_t>(p, 0x98) = 0x1000 + 24 * 58505; At<uint64_t>(p, 0xe0) = 0xe0e0; At<uint64_t>(p, 0xf8) = 0xf8f8; At<uint64_t>(p, 0x100) = waiting;
+    };
+    for (uint64_t waiting : { 0, 192 }) {                      // through the code itself: an entity of the engine's own
+        set(waiting);
+        Run r; Go(&r, 0x42c80e0); r.x[19] = (uint64_t)(uintptr_t)&e; Exec(&r);
+        Run o; Go(&o, 0x42c80e0); o.x[19] = (uint64_t)(uintptr_t)&e; o.x[9] = waiting;
+        if (waiting) { o.x[8] = 0xe0e0; o.x[10] = 0xf8f8; }
+        o.at = waiting ? 0x42c80f0 : 0x42c81d0;
+        if (!Same(r, o, fixed ? 11 : -1)) Check(false, "a new id: the registers as the game's own code leaves them");
+    }
+    if (!fixed) return;
+    struct { uint32_t from; int32_t record; bool fresh; } T[] = { { 0x3b1aedc, 0, true }, { 0xbb5ca4, 0, true }, { 0xbbaf9c, 0, true }, { 0xbb721c, 0, false }, { 0x42d0614, 58505, true }, { 0x42d0614, 32703, false } };
+    for (auto& t : T) for (uint64_t waiting : { 0, 192 }) {
+        set(waiting);
+        int32_t record[2] = { 0, t.record };
+        Regs r; memset(&r, 0, sizeof(r));
+        r.x[19] = (uint64_t)(uintptr_t)&e; r.x[27] = (uint64_t)(uintptr_t)record; r.x[30] = (uint64_t)(uintptr_t)(g_mem + t.from);
+        mpfever_fresh_id_do(&r);
+        uint32_t to = (uint32_t)(r.pc - (uint64_t)(uintptr_t)g_mem);
+        if (to != (waiting && !t.fresh ? 0x42c80f0u : 0x42c81d0u) || At<uint64_t>((uint64_t)(uintptr_t)&e, 0x100) != waiting) { printf("  from %x waiting %d to %x\n", t.from, (int)waiting, to); Check(false, "a new id: fresh for a vehicle bought, a line, and their copies only"); }
+    }
+}
 int main()
 {
     const size_t size = 0x4d70000;
@@ -155,10 +184,10 @@ int main()
     for (int fixed = 0; fixed < 2; fixed++) {
         lay();
         if (fixed) run();
-        for (uint32_t at : { 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u }) Out(at);
+        for (uint32_t at : { 0x42c80f0u, 0x42c81d0u, 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u }) Out(at);
         for (auto& k : MOVED) { uint32_t b = 0x14000000 | (k[0] - k[1]) / 4; memcpy(m + k[1], &b, 4); Out(k[0]); }
-        Lock(true); __builtin___clear_cache((char*)m + 0xd1c000, (char*)m + 0xd45000); __builtin___clear_cache((char*)m + 0x42c7000, (char*)m + 0x42c8000);
-        Ids(g, fixed); Lists(fixed);
+        Lock(true); __builtin___clear_cache((char*)m + 0xd1c000, (char*)m + 0xd45000); __builtin___clear_cache((char*)m + 0x42c7000, (char*)m + 0x42c9000);
+        Ids(g, fixed); Lists(fixed); Fresh(fixed);
         Lock(false);
         Check(true, fixed ? "our code at the places taken over: lists in order, registers and stack as the game's" : "the game's own instructions there, as the test takes them");
     }
