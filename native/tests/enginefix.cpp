@@ -15,7 +15,7 @@ static int g_bad = 0;
 static void Check(bool ok, const char* what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) { g_bad++; printf("%s", g_said); } }
 // Runs the code at `at` with the registers of r and the stack `sp`; every way out of the code is a jump to mpf_test_out, which
 // writes the registers back. So the game's own four instructions and ours are run on the same input and compared.
-struct Run { uint64_t x[29], v[2], at, sp, flags, own[13]; };
+struct Run { uint64_t x[29], v[2], at, sp, flags, own[13]; double d[8]; };      // (d8 to d15: the callee's to keep, and the game's code sets some of them)
 extern "C" { __attribute__((visibility("hidden"))) void mpf_test_run(Run*); __attribute__((visibility("hidden"))) void mpf_test_out(); __attribute__((visibility("hidden"))) extern Run* mpf_test_now; }
 Run* mpf_test_now;
 #if defined(__APPLE__)
@@ -24,7 +24,7 @@ Run* mpf_test_now;
 #define ADDR(r, n) "adrp " r ", " #n "\n ldr " r ", [" r ", :lo12:" #n "]\n"
 #endif
 __asm__(".text\n.p2align 2\n.globl " ASM_NAME(mpf_test_run) "\n" ASM_NAME(mpf_test_run) ":\n"
-    "add x9, x0, #272\n stp x19, x20, [x9]\n stp x21, x22, [x9, #16]\n stp x23, x24, [x9, #32]\n stp x25, x26, [x9, #48]\n stp x27, x28, [x9, #64]\n stp x29, x30, [x9, #80]\n mov x10, sp\n str x10, [x9, #96]\n"
+    "add x9, x0, #272\n stp x19, x20, [x9]\n stp x21, x22, [x9, #16]\n stp x23, x24, [x9, #32]\n stp x25, x26, [x9, #48]\n stp x27, x28, [x9, #64]\n stp x29, x30, [x9, #80]\n mov x10, sp\n str x10, [x9, #96]\n stp d8, d9, [x9, #104]\n stp d10, d11, [x9, #120]\n stp d12, d13, [x9, #136]\n stp d14, d15, [x9, #152]\n"
     "mov x17, x0\n ldr q5, [x17, #232]\n ldr x16, [x17, #256]\n mov sp, x16\n ldr x16, [x17, #264]\n msr nzcv, x16\n ldr x16, [x17, #248]\n"
     "ldp x0, x1, [x17]\n ldp x2, x3, [x17, #16]\n ldp x4, x5, [x17, #32]\n ldp x6, x7, [x17, #48]\n ldp x8, x9, [x17, #64]\n ldp x10, x11, [x17, #80]\n ldp x12, x13, [x17, #96]\n ldp x14, x15, [x17, #112]\n"
     "ldp x19, x20, [x17, #152]\n ldp x21, x22, [x17, #168]\n ldp x23, x24, [x17, #184]\n ldp x25, x26, [x17, #200]\n ldp x27, x28, [x17, #216]\n br x16\n"
@@ -32,7 +32,7 @@ __asm__(".text\n.p2align 2\n.globl " ASM_NAME(mpf_test_run) "\n" ASM_NAME(mpf_te
     "stp x0, x1, [x17]\n stp x2, x3, [x17, #16]\n stp x4, x5, [x17, #32]\n stp x6, x7, [x17, #48]\n stp x8, x9, [x17, #64]\n stp x10, x11, [x17, #80]\n stp x12, x13, [x17, #96]\n stp x14, x15, [x17, #112]\n"
     "stp x19, x20, [x17, #152]\n stp x21, x22, [x17, #168]\n stp x23, x24, [x17, #184]\n stp x25, x26, [x17, #200]\n stp x27, x28, [x17, #216]\n str q5, [x17, #232]\n str x16, [x17, #248]\n"
     "mov x16, sp\n str x16, [x17, #256]\n mrs x16, nzcv\n str x16, [x17, #264]\n"
-    "add x9, x17, #272\n ldp x19, x20, [x9]\n ldp x21, x22, [x9, #16]\n ldp x23, x24, [x9, #32]\n ldp x25, x26, [x9, #48]\n ldp x27, x28, [x9, #64]\n ldp x29, x30, [x9, #80]\n ldr x10, [x9, #96]\n mov sp, x10\n ret\n");
+    "add x9, x17, #272\n ldp x19, x20, [x9]\n ldp x21, x22, [x9, #16]\n ldp x23, x24, [x9, #32]\n ldp x25, x26, [x9, #48]\n ldp x27, x28, [x9, #64]\n ldp x29, x30, [x9, #80]\n ldr x10, [x9, #96]\n mov sp, x10\n ldp d8, d9, [x9, #104]\n ldp d10, d11, [x9, #120]\n ldp d12, d13, [x9, #136]\n ldp d14, d15, [x9, #152]\n ret\n");
 
 static uint8_t* g_mem;
 // a way out: which one is told in x16
@@ -44,8 +44,8 @@ static void Out(uint32_t at)
     memcpy(g_mem + at, w, 24);
 }
 static void Lock(bool on) { mprotect(g_mem, 0x4d70000, PROT_READ | (on ? PROT_EXEC : PROT_WRITE)); }
-alignas(16) static uint8_t g_stack[8192];
-static uint8_t* const SP = g_stack + 4096;
+alignas(16) static uint8_t g_stack[65536 + 4096];
+static uint8_t* const SP = g_stack + 65536;
 static void Go(Run* r, uint32_t at)
 {
     for (int i = 0; i < 29; i++) r->x[i] = 0x1111000000000000ull + (uint64_t)i;
@@ -173,19 +173,80 @@ static void Maintenance(bool fixed)
         uint64_t left[5]; memcpy(left, SP + 264, 40);
         if (record[0] || record[1] || record[2] || record[3] != 4 || left[0] != 0x5555555555555555 || left[1] || left[2] || left[3] || left[4] != 0x5555555555555555) Check(false, "a depot's owner: the lists begun empty");
     };
-    g_maintNow = -1;
+    g_maintNow = g_maintNext = -1;
     if (!fixed) { g_maintOn = 0; says("S", "off"); says("T 5", nullptr); depot(30, 7, false); return; }
     says("S", "on"); says("T 1533997343", "send");
     depot(30, 7, false);
     says("D 1533997343 1 1 2 7 0 9 1 2 30 1 40 0", "ok"); says("T 1533997343", nullptr); says("T 6", "send");
+    depot(30, 7, false); MaintBatch(false);                       // (not before the next batch)
     depot(30, 7, true); depot(40, 9, false); depot(35, 7, false); depot(35, 9, true); depot(35, 11, true); depot(35, 0, false);
     for (const char* bad : { "D 6 1 1 1 7", "D 6 1 1 65", "D 6 1 1 0 2 40 1 30 1", "D 6 1 1 0 -1", "D" }) if (strcmp(bad, "D")) says(bad, "bad"); else says(bad, nullptr);
     says("T 1533997343", nullptr); depot(30, 7, true);
-    says("D 4294967295 0 1 0 0", "ok"); says("T 4294967295", nullptr); depot(30, 7, false);
-    says("D 8 1 0 0 0", "ok"); depot(30, 7, false);
+    says("D 4294967295 0 1 0 0", "ok"); MaintBatch(false); says("T 4294967295", nullptr); depot(30, 7, false);
+    says("D 8 1 0 0 0", "ok"); MaintBatch(false); depot(30, 7, false);
+    says("D 9 1 1 0 0", "ok"); MaintBatch(true); says("T 10", nullptr); says("D 10 1 1 0 0", "wait"); depot(30, 7, false);      // a game's load
+    MaintBatch(false); depot(30, 7, false); says("T 9", "send"); says("D 10 1 1 0 0", "ok"); MaintBatch(false); depot(30, 7, true);
+}
+// The batches of steps: the stop points in the mod's files, the ends at multiples of the speed, even runs of still batches, a load
+static char g_dir[] = "/tmp/mpfbatchXXXXXX";
+static void Put(const char* name, const char* text)
+{
+    char p[200]; snprintf(p, sizeof(p), "%s/%s", g_dir, name);
+    FILE* f = fopen(p, "wb"); if (f) { fputs(text, f); fclose(f); }
+}
+static void Told(const char* want)
+{
+    char p[200], t[100] = ""; snprintf(p, sizeof(p), "%s/native_stop_state.txt", g_dir);
+    FILE* f = fopen(p, "rb"); if (f) { size_t n = fread(t, 1, 99, f); t[n] = 0; fclose(f); }
+    if (strcmp(t, want)) { printf("  told %s, not %s", t, want); Check(false, "batches: what the mod is told"); }
+}
+static void BatchesAlone()
+{
+    Batches b; BatchInit(&b, nullptr);
+    auto is = [&](uint32_t S, uint32_t sp, uint32_t asked, bool load, double now, uint32_t want, int line) { uint32_t n = BatchSteps(&b, S, sp, asked, load, now); if (n != want) { printf("  line %d: step %u makes %u, not %u\n", line, S, n, want); Check(false, "batches: the steps"); } };
+#define IS(...) is(__VA_ARGS__, __LINE__)
+    IS(100, 4, 0, true, 0, 0);  IS(100, 4, 0, false, 1, 4);              // a load makes none; no session: the game's own
+    IS(101, 0, 3, false, 1, 3);
+    Put("native_stop.txt", "110 7\n"); IS(104, 4, 0, false, 2, 4);      // a stop point, but no sign of life
+    Put("bridge_alive.txt", "1"); IS(101, 4, 0, false, 3, 3);  Told("7 101 3 110\n");
+    IS(104, 4, 0, false, 3.2, 4); IS(108, 4, 0, false, 3.4, 2); Told("7 108 2 110\n"); IS(110, 4, 0, false, 3.6, 0); Told("7 110 0 110\n");
+    Put("native_stop.txt", "120 8"); IS(110, 4, 0, false, 3.8, 0);       // being written: the last one stays (2 still batches)
+    Put("native_stop.txt", "120 8\n"); IS(110, 4, 0, false, 4, 2); IS(112, 1, 0, false, 4.2, 1); IS(113, 0, 0, false, 4.4, 0);
+    IS(113, 1, 0, false, 4.6, 0); IS(113, 1, 0, false, 4.8, 1);          // one still batch: one more
+    IS(114, 4, 9, false, 5, 6);                                          // exact steps: up to the stop point, no more
+    Put("native_stop.txt", "-1 9\n"); IS(120, 2, 0, false, 5.2, 2); Told("9 120 2 -1\n");
+    Put("native_stop.txt", "122 10\n"); IS(122, 2, 0, false, 12.9, 0); IS(122, 2, 0, false, 13.1, 2);   // 10 s without a sign of life
+    Put("bridge_alive.txt", "2"); IS(124, 2, 0, false, 14, 0); IS(50, 2, 0, false, 14.2, 2); IS(300, 2, 0, true, 15, 0); IS(300, 2, 0, false, 15.2, 0);
+#undef IS
+    close(b.state);
+    for (const char* n : { "native_stop.txt", "native_stop_state.txt", "bridge_alive.txt" }) { char p[200]; snprintf(p, sizeof(p), "%s/%s", g_dir, n); unlink(p); }
+}
+// the two places in the game's code, with a small engine behind them
+static void Steps(bool fixed)
+{
+    uint64_t record[9 * 3] = { 0 }, list[40] = { 0 }, lists[3] = { 0 }, engine[40] = { 0 }, time[4] = { 0 }, state[8] = { 0 }, game[2]; uint32_t entity = 77, speed[2] = { 9, 0 };
+    auto at = [](void* p) { return (uint64_t)(uintptr_t)p; };
+    At<uint32_t>(at(record), 72 + 64) = 500; list[15] = at(record); lists[2] = at(list); engine[15] = at(lists);
+    time[1] = at(engine); time[2] = at(&entity); state[5] = at(time); game[1] = at(state);
+    if (fixed) {                                                    // the thread's first batch: the one a game's load makes
+        BatchInit(&g_batches, nullptr); g_maintNext = 1; g_maintNow = 0; speed[1] = 4;
+        Run r; Go(&r, 0x11a6b8); r.x[8] = at(speed); r.x[19] = at(game); r.x[24] = 0; Exec(&r);
+        Check((uint32_t)r.x[22] == 0 && r.at == 0x11a870 && g_maintNow == -1 && g_maintNext == -1 && g_maintBlock, "the batch at a load: no step, no table");
+    }
+    for (uint32_t place : { 0x11a6b8u, 0x11a860u }) for (uint32_t sp : { 0u, 1u, 4u }) for (uint32_t asked : { 0u, 2u }) {
+        speed[1] = sp; uint32_t n = sp > asked ? sp : asked;
+        if (fixed) { BatchInit(&g_batches, nullptr); g_maintNext = 1; g_maintNow = 0; }
+        Run r; Go(&r, place); r.x[8] = at(speed); r.x[19] = at(game); r.x[24] = asked; Run o = r; Exec(&r);
+        o.x[22] = n; o.x[8] = sp; o.at = n ? 0x11a6c8 : 0x11a870; r.flags = o.flags;
+        if (!Same(r, o, fixed ? 9 : -1)) Check(false, "a batch: the registers as the game's own code leaves them");
+        if (fixed && (g_batches.last != 500 || g_maintNow != 1 || g_maintNext != -1)) Check(false, "a batch: the step read, the new table in use");
+    }
 }
 int main()
 {
+    if (!mkdtemp(g_dir)) return 2;
+    setenv("MPFEVER_DIR", g_dir, 1);
+    BatchesAlone();
     const size_t size = 0x4d70000;
     uint8_t* m = (uint8_t*)mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (m == (uint8_t*)MAP_FAILED) return 2;
@@ -229,16 +290,22 @@ int main()
     for (int fixed = 0; fixed < 2; fixed++) {
         lay();
         if (fixed) run();
-        for (uint32_t at : { 0x42c80f0u, 0x42c81d0u, 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u, 0xc9ed24u, 0xde92a4u }) Out(at);
+        for (uint32_t at : { 0x42c80f0u, 0x42c81d0u, 0x42c7268u, 0xd44d28u, 0xd44d6cu, 0xd44d90u, 0xd1c158u, 0xc9ed24u, 0xde92a4u, 0x11a6c8u, 0x11a870u }) Out(at);
         for (auto& k : MOVED) { uint32_t b = 0x14000000 | (k[0] - k[1]) / 4; memcpy(m + k[1], &b, 4); Out(k[0]); }
         Lock(true); __builtin___clear_cache((char*)m + 0xd1c000, (char*)m + 0xd45000); __builtin___clear_cache((char*)m + 0x42c7000, (char*)m + 0x42c9000);
         __builtin___clear_cache((char*)m + 0xc9e000, (char*)m + 0xca0000); __builtin___clear_cache((char*)m + 0xde9000, (char*)m + 0xdea000);
-        Ids(g, fixed); Lists(fixed); Fresh(fixed); AnimalsBegin(fixed); Maintenance(fixed);
+        if (fixed) {                                                // the two functions asked for the step, and the thread's first batch
+            Lock(false); const uint32_t two[2] = { 0x52800040, 0xd65f03c0 }, one[2] = { 0x52800020, 0xd65f03c0 }; memcpy(m + 0x66260, two, 8); memcpy(m + 0x663a4, one, 8);
+            Lock(true); __builtin___clear_cache((char*)m + 0x66000, (char*)m + 0x67000);
+        }
+        __builtin___clear_cache((char*)m + 0x11a000, (char*)m + 0x11b000);
+        Ids(g, fixed); Steps(fixed); Lists(fixed); Fresh(fixed); AnimalsBegin(fixed); Maintenance(fixed);
         Lock(false);
         Check(true, fixed ? "our code at the places taken over: lists in order, registers and stack as the game's" : "the game's own instructions there, as the test takes them");
     }
     lay(); g.textSize = 0x1000; run();
     Check(all(false) && strstr(g_said, "outside the code"), "a program too small: nothing read or changed");
+    rmdir(g_dir);
     printf(g_bad ? "FAILED\n" : "all passed\n");
     return g_bad != 0;
 }

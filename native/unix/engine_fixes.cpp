@@ -11,6 +11,7 @@
 
 #if defined(__aarch64__) || defined(__arm64__)
 #include <algorithm>
+#include "batches.h"
 
 struct Word { uint32_t at, is, becomes; };                     // from the program's start; becomes 0: compared only
 struct Jump { uint32_t at; uint32_t reg; void (*to)(); };      // four words at `at` become: ldr x<reg>,#8 ; br x<reg> ; address
@@ -181,10 +182,11 @@ static const Word WEAR[] = {
 // Shared maintenance (InstallSharedMaint464): a depot takes its own company's vehicles; one that its company opened takes everyone's, as
 // a depot without an owner does (x22, its PlayerOwned component, is cleared before the list of its vehicles is made). Which ones are
 // open the simulation's script says through os.getenv (mpfever_eco.lua, E.maintSync), at each step, after the engine's lists of that
-// step. Windows uses a new table from the next batch of steps on, here it is the next step: the same where a batch is one step (speed 1).
+// step. A new table counts from the next batch of steps on, and none from a game's load until its own script gives one (MaintBatch).
 struct MaintTable { uint32_t tok; int32_t on, def, companies, depots, company[64][2], depot[8192][2]; };
 static MaintTable g_maint[2];
-static int g_maintNow = -1, g_maintOn, g_maintSaid;             // (-1: none given yet, the engine's own rule)
+static int g_maintNow = -1, g_maintNext = -1, g_maintOn, g_maintBlock, g_maintSaid;      // (-1: none, the engine's own rule)
+static int g_batchesOn;                                          // the batches are counted (below); else a table counts at once
 static bool Number(const char*& p, int32_t& v)
 {
     char* end; long long n = strtoll(p, &end, 10);
@@ -211,20 +213,28 @@ static bool DepotOpen(const MaintTable& t, int32_t depot, int32_t owner)
 // What the script asks (the name after "\1MPFM"): S is this here, T <token> is this the table in use, D <table> a new one
 const char* MaintAnswer(const char* s)
 {
-    int now = __atomic_load_n(&g_maintNow, __ATOMIC_ACQUIRE);
+    int now = __atomic_load_n(&g_maintNow, __ATOMIC_ACQUIRE), next = now == 0;
     if (!strcmp(s, "S")) return g_maintOn ? "on" : "off";
-    if (!strncmp(s, "T ", 2)) return !g_maintOn || (now >= 0 && g_maint[now].tok == (uint32_t)strtoul(s + 2, nullptr, 10)) ? nullptr : "send";
+    if (g_maintNext >= 0) now = g_maintNext;                     // (the one given last)
+    if (!strncmp(s, "T ", 2)) return !g_maintOn || g_maintBlock || (now >= 0 && g_maint[now].tok == (uint32_t)strtoul(s + 2, nullptr, 10)) ? nullptr : "send";
     if (strncmp(s, "D ", 2) || !g_maintOn) return nullptr;
-    int next = now == 0;
+    if (g_maintBlock) return "wait";
     MaintTable& t = g_maint[next];
+    g_maintNext = -1;
     if (!ReadTable(s + 2, t)) return "bad";
-    __atomic_store_n(&g_maintNow, next, __ATOMIC_RELEASE);
+    if (g_batchesOn) g_maintNext = next; else __atomic_store_n(&g_maintNow, next, __ATOMIC_RELEASE);
     if (g_later && g_maintSaid++ < 20) {
         char m[200];
         snprintf(m, sizeof(m), "shared maintenance: table %u from the simulation's script: %s, %d company rule(s), %d depot(s) with their own setting, the others %s", t.tok, t.on ? "on" : "OFF", t.companies, t.depots, t.def ? "open" : "private");
         g_later(m);
     }
     return "ok";
+}
+static void MaintBatch(bool loading)
+{
+    if (loading) { g_maintNext = -1; __atomic_store_n(&g_maintNow, -1, __ATOMIC_RELEASE); }
+    else if (g_maintNext >= 0) { __atomic_store_n(&g_maintNow, g_maintNext, __ATOMIC_RELEASE); g_maintNext = -1; }
+    g_maintBlock = loading;
 }
 TAKEN(mpfever_maint, mpfever_maint_do, "x8");
 void mpfever_maint_do(Regs* r)
@@ -240,6 +250,43 @@ static const Word MAINT[] = {
     { 0xde92e4, 0xb40000d6, 0 }, { 0xde92e8, 0xb9400748, 0 }, { 0xde92ec, 0x37ffff68, 0 }, { 0xde92f0, 0xb94002c9, 0 }, { 0xde92f4, 0x6b09011f, 0 },
 };
 static const Jump MAINT_AT[] = { { 0xde9294, 8, mpfever_maint } };
+// GameSim::Step (10011a080, Windows 156920): the steps of a batch, max(the speed, the exact steps asked for), in two places (the speed's
+// component lies in a list or in a page); now BatchSteps (batches.h) says how many. Its only caller is the simulation's loop (1000eea98),
+// on a thread made anew for each game loaded, before the loop's first wait: a thread's first batch is the one made at a load.
+// The step: GameTime's updateCount, by the two functions the game itself asks with (100066260 a component's place, 1000663a4 an entity's).
+static Batches g_batches;
+static uint32_t StepNow(uint64_t state)
+{
+    uint64_t time = At<uint64_t>(state, 40), engine = At<uint64_t>(time, 8), type = (uint64_t)(uintptr_t)(g_game + 0x56374a0);
+    uint32_t entity = At<uint32_t>(At<uint64_t>(time, 16));
+    int32_t kind = ((int32_t (*)(uint64_t, uint64_t*))(uintptr_t)(g_game + 0x66260))(engine + 72, &type);
+    int32_t i = ((int32_t (*)(uint64_t, uint32_t, int32_t))(uintptr_t)(g_game + 0x663a4))(engine, entity, kind);
+    uint64_t list = At<uint64_t>(At<uint64_t>(engine, 120), (uint64_t)kind * 8);
+    uint64_t at = i <= 0x3fffffff ? At<uint64_t>(list, 120) + (uint64_t)i * 72 : At<uint64_t>(At<uint64_t>(list, 144), (uint64_t)(((uint32_t)i - 0x40000000) >> 5) * 16) + ((uint32_t)i & 31) * 72;
+    return At<uint32_t>(at, 64);
+}
+// (x8 holds where the speed stands: the way here and back is taken in x9, set anew at both places it goes on at)
+TAKEN(mpfever_steps, mpfever_steps_do, "x9");
+void mpfever_steps_do(Regs* r)
+{
+    static thread_local bool begun;
+    bool loading = !begun;
+    begun = true;
+    MaintBatch(loading && g_batches.loadOn);
+    uint32_t speed = At<uint32_t>(r->x[8], 4);
+    uint32_t n = BatchSteps(&g_batches, StepNow(At<uint64_t>(r->x[19], 8)), speed, (uint32_t)r->x[24], loading, BatchClock());
+    r->x[8] = speed; r->x[22] = n;
+    r->pc = (uint64_t)(uintptr_t)(g_game + (n ? 0x11a6c8 : 0x11a870));
+}
+static const Word STEPS[] = {
+    { 0x11a648, 0xb8ff8118, 0 }, { 0x11a64c, 0x7101071f, 0 }, { 0x11a660, 0xf9400668, 0 }, { 0x11a664, 0xf9401508, 0 }, { 0x11a668, 0xa940a115, 0 }, { 0x11a66c, 0xb9400116, 0 },
+    { 0x11a6b0, 0xf9403d08, 0 }, { 0x11a6b4, 0x8b20cd08, 0 }, { 0x11a6b8, 0xb9400508, 0 }, { 0x11a6bc, 0x6b18011f, 0 }, { 0x11a6c0, 0x1a98c116, 0 }, { 0x11a6c4, 0x34000d76, 0 }, { 0x11a6c8, 0xd343fe88, 0 },
+    { 0x11a85c, 0x8b2a4d08, 0 }, { 0x11a860, 0xb9400508, 0 }, { 0x11a864, 0x6b18011f, 0 }, { 0x11a868, 0x1a98c116, 0 }, { 0x11a86c, 0x35fff2f6, 0 }, { 0x11a870, 0xf9400668, 0 }, { 0x11a874, 0xf9400d00, 0 }, { 0x11a878, 0xb9420901, 0 }, { 0x11a87c, 0x52800002, 0 },
+    { 0xeebb8, 0x9400ad32, 0 }, { 0xeebd4, 0xf9401508, 0 }, { 0xeebd8, 0xa940a119, 0 }, { 0xeebe4, 0x91012320, 0 }, { 0xeebec, 0x97fddd9d, 0 },
+    { 0x66260, 0xd10183ff, 0 }, { 0x66270, 0xaa0103f3, 0 }, { 0x66274, 0xaa0003f4, 0 }, { 0x66278, 0xf9400028, 0 }, { 0x6627c, 0xf9400508, 0 }, { 0x66310, 0x51000500, 0 },
+    { 0x663a4, 0xd10203ff, 0 }, { 0x663b4, 0xf9404808, 0 }, { 0x663bc, 0x9b292029, 0 }, { 0x66470, 0xb9400500, 0 },
+};
+static const Jump STEPS_AT[] = { { 0x11a6b8, 9, mpfever_steps }, { 0x11a860, 9, mpfever_steps } };
 static const char MAC_40464[] = "70a1052008dc3f2ab339c17d98fe7661";
 #define WORDS(w) w, sizeof(w) / sizeof(*w)
 #define NONE nullptr, 0
@@ -254,6 +301,7 @@ static const Fix FIXES[] = {
     { MAC_40464, "animals' figures", "MPFEVER_ANIMALCACHE", WORDS(ANIMAL_FIGURES), WORDS(ANIMAL_FIGURES_AT) },
     { MAC_40464, "vehicle wear, every company's", "MPFEVER_ALLWEAR", WORDS(WEAR), NONE },
     { MAC_40464, "shared maintenance", "MPFEVER_SHAREDMAINT", WORDS(MAINT), WORDS(MAINT_AT) },
+    { MAC_40464, "stop points and the same batches of steps", "MPFEVER_STOPPOINT", WORDS(STEPS), WORDS(STEPS_AT) },
 };
 
 static uint32_t* Code(const GameImage& g, uint32_t at) { return (uint32_t*)(uintptr_t)(g.base + at); }
@@ -302,6 +350,7 @@ void FixEngine(const GameImage& g, void (*say)(const char*), void (*later)(const
         if (why) snprintf(m, sizeof(m), "engine: %s: NOT fixed: %s", f.name, why);
         else snprintf(m, sizeof(m), "engine: %s: as on Windows", f.name);
         if (!why && f.words == MAINT) g_maintOn = 1;
+        if (!why && f.words == STEPS) { g_batchesOn = 1; BatchInit(&g_batches, later); }
         say(m);
     }
     if (known) FixDraws(g, say);

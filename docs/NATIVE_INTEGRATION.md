@@ -174,13 +174,14 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     missing in the maintenance update (`100de8c04`, Windows `114cb70`): every company's vehicles wear, not only the savegame's company's
     (`100dea1fc`; `MPFEVER_ALLWEAR=0`: off), and a depot its company opened maintains everybody's (`100de9294`;
     `MPFEVER_SHAREDMAINT=0`: off). Which depots are open the simulation's script says through `os.getenv`, replaced by dyld's interposing for names
-    that begin with `\1MPFM`; native.log: "shared maintenance: table ...". Not as on Windows: a new table counts from the next step, there
-    from the next batch of steps (the same at speed 1), and the table of the game before is not blocked during a load. Tried outside
-    the game only: **not yet in the game**.
-  - **Still to find:** at check 70 of that session a new house had another id, though persons and vehicles were alike before. The Windows
-    module also cuts the simulation into the same batches on every game and keeps the runs of still batches even (`batch_align.h`),
-    since not everything is copied between the engine's two worlds; the Mac game has neither. A guess, not proven.
-    `find-engine.pl steps` reads the Mac build for that place.
+    that begin with `\1MPFM`; native.log: "shared maintenance: table ...". As on Windows a new table counts from the next batch of steps
+    on, and the table of the game before is refused during a load. Played on 2027-01-01 (0.9.18.6): one resynchronisation at speed 1 in
+    the first minutes, none at speed 2, one at speed 4.
+  - Batches of steps, in 0.9.18.7 (`native/unix/batches.h`, `StepsForBatch` of the Windows module; `MPFEVER_STOPPOINT=0`: off): not
+    everything is copied between the engine's two worlds, so every game must cut the simulation into the same batches (`batch_align.h`).
+    `GameSim::Step` is `10011a080`, the number of steps is decided at `10011a6b8` and `10011a860`. The mod's stop points are kept there
+    too, exactly and without a pause, and the batch made as a game is loaded makes no step. native.log: "batches: at step ...". Whether
+    this was the cause of the last resynchronisations is a guess. Tried outside the game only: **not yet in the game**.
   - Known and left: the look of town buildings (`100f5b220`, `13e9820`) is drawn from `mt19937` on Windows and still differs.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
