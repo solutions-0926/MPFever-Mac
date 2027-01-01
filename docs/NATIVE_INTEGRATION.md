@@ -153,21 +153,21 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     and how often that id was given away. It is computed in line on the Mac, so the search for the draws had passed it over: for the
     destination at `100d7b6e0` (Windows: `10cfa80` calls `dcb150`, the same over Microsoft's hash), for the way at `100a78578`, and from
     the latter, at four places, how the person weighs a walk, the roads and a line (`100a78740`, `100a78814`, `100a78a88`,
-    `100a78c38`: 0.5 to 1.5). 127 places now. The Windows counterpart of the five places in `100a782dc` was not read: they follow the
-    same scheme. All 1270 functions read were searched for more; what is left is hash tables, map making and the animals.
+    `100a78c38`: 0.5 to 1.5). 127 places now. All 1270 functions read were searched for more; what is left is hash tables, map making and the animals.
     `find-engine.pl seeds` lists such places in the whole game. Played on 2027-01-01 (0.9.18.4): still a resynchronisation about every
     2:50 minutes, from persons, and town buildings with other ids. That list (1146 places) shows what was missed: the same weights are
     made again where the travel times to the places are compared, in functions called through tables only (`100a8b2f4`, `100a8c850`, and
     `100a79608`, `100a8c000`, which add an id and the 16 bits behind it). With a building made by a command or a script (`100bb5674`,
     `10390ac8c`) and the animals: 134 places. The rest of the list is hash tables, map making, founding a town (`100ab63c0`) and
-    `100638f14`, whose use is not known. The Windows counterparts of the weights were not read (`tools/dump-win3.ps1` looks for them).
+    `100638f14`, whose use is not known. The Windows counterparts of the weights were read since (`tools/dump-win3.ps1`): `d3a550` (the four
+    in `100a782dc`), `d563c0`, `d57090` and `d3c700`, which hashes the id's four bytes and then the index's two: as made here.
   - **The animals' numbers.** Where the game takes `std::default_random_engine`, Windows has `mt19937` and the Mac `minstd_rand`.
     AnimalMoveSystem (`100ca1784`, Windows `feee20`) draws from one. That is more than a matter of looks: an animal that walks into another
     part of the map makes and frees nodes of the octree, which are entities, so every later entity, a town building say, gets another id
     (the Windows module's notes on #150 say the same). The Mac's animals now have a `mt19937` with Windows' start value, and their
     draws are made of it as on Windows. Their cached figures are made again as with `InstallAnimCache464`, here at every step
-    (`MPFEVER_ANIMALCACHE=0` on every game: off). Which of the two numbers of a new place is drawn first (`100e1c1ac`, Windows
-    `1176d70`) is taken to be x, as in `1176bf0`; that function was not read. Tried outside the game only: **not yet in the game**.
+    (`MPFEVER_ANIMALCACHE=0` on every game: off). Of the two numbers of a new place the first is x in both games (`100e1c1ac`, Windows
+    `1176d70`). Tried outside the game only: **not yet in the game**.
   - Known and left: the look of town buildings (`100f5b220`, `13e9820`) is drawn from `mt19937` on Windows and still differs.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
