@@ -11,12 +11,15 @@
 #   perl find-engine.pl forest                            what plants the game's new trees: the functions that name "reforestation" or
 #                                                         "forest_mask", the ones given to Lua beside those names, how a person's new
 #                                                         destination is chosen, and what they call, into mpfever-forest.txt
+#   perl find-engine.pl seeds                             where a number is made with hash_combine (its constant 9e3779b9, alone or with a small
+#                                                         number added), a few instructions around each, and the functions behind the
+#                                                         callbacks of how persons choose a destination and a way, into mpfever-seeds.txt
 #
 # The report: the build's UUID, which functions belong to which of the engine's units, who calls them, and the machine code of the
 # ones looked for. Nothing about the player, their savegames or their account.
 use strict; use warnings; no warnings 'portable';
 my $home = $ENV{HOME} || '.';
-my $draws = @ARGV && $ARGV[0] =~ /^(?:draws|rest|forest)$/ ? shift @ARGV : ''; my $rest = $draws eq 'rest';
+my $draws = @ARGV && $ARGV[0] =~ /^(?:draws|rest|forest|seeds)$/ ? shift @ARGV : ''; my $rest = $draws eq 'rest';
 my @DRAWS = (0x100790770, 0x100d209d4, 0x1025918b0, 0x1025f188c, 0x103a9d284, 0x103a96d64, 0x100cb3300, 0x100cdb474, 0x100a2b23c, 0x100d7c140, 0x100c2d1f0, 0x100c11120, 0x1000663a4, 0x100066260);
 @DRAWS = (0x103ace86c, 0x103acef9c, 0x1006aa428, 0x100accb88, 0x100c4a22c, 0x1013aa234, 0x100dd9128,
     0x100cc7d1c, 0x100cc68ec, 0x100cc809c, 0x100cc877c, 0x100cc8b78, 0x100cc90e0, 0x100cc92d0, 0x100ccbbc0) if $rest;   # street_util, who uses TickEpoch, the vehicles at a stop, GameScriptSystem
@@ -65,6 +68,29 @@ sub fend { my $i = shift; $i < $#fun ? $fun[$i + 1] : $end }
 
 
 
+if ($draws eq 'seeds') {
+    my ($n, $m, %done) = (0, 0); my $total = int($text->{size} / 4); my $STEP = 1 << 20; print "reading the code (a minute or so)...\n";
+    for (my $o = 0; $o < $total; $o += $STEP) { my $k = $total - $o < $STEP ? $total - $o : $STEP; my $d = at($text->{off} + 4 * $o, 4 * $k);
+        my @w = unpack('V*', $d);
+        for my $i (0 .. $k - 2) { my $w = $w[$i]; next unless ($w & 0xffe00000) == 0x52800000; my $rd = $w & 31; my $v;        # movz wN,#low ; movk wN,#high,lsl#16
+            for my $j ($i + 1 .. ($i + 6 > $k - 1 ? $k - 1 : $i + 6)) { next unless ($w[$j] & 0xffe0001f) == (0x72a00000 | $rd); $v = (($w[$j] >> 5) & 0xffff) << 16 | (($w >> 5) & 0xffff); last }
+            next unless defined $v && $v >= 0x9e3779b9 && $v < 0x9f3779b9; my $a = $text->{addr} + 4 * ($o + $i); my $f = idx($a); next if $f < 0;
+            my $from = $a - 64 < $fun[$f] ? $fun[$f] : $a - 64; my $z = (($a + 160 > fend($f) ? fend($f) : $a + 160) - $from) >> 2;
+            printf $r "seed %x in %x size %x value %x from %x\n  %s\n", $a, $fun[$f], fend($f) - $fun[$f], $v, $from, join(' ', map { sprintf '%08x', $_ } unpack('V*', at($text->{off} + $from - $text->{addr}, 4 * $z))); $n++ } }
+    my @now; my $isfun = sub { my $i = idx($_[0]); $i >= 0 && $fun[$i] == $_[0] ? $i : -1 };
+    if ($uuid eq '70a1052008dc3f2ab339c17d98fe7661') { for my $t (0x105683810, 0x105683b90, 0x105683c78, 0x105683dd0, 0x105683e28, 0x105683ea8, 0x105683fd0) {
+        my ($s) = grep { $_->{seg} =~ /^__DATA/ && $_->{type} != 1 && $t >= $_->{addr} && $t + 72 <= $_->{addr} + $_->{size} } @sec; next unless $s && $s->{off};
+        for (unpack('Q<9', at($s->{off} + $t - $s->{addr}, 72))) { my $v = $_ % 68719476736; $v += $base if $v < $base; my $i = $isfun->($v); push @now, [$i, sprintf 'table:%x', $t] if $i >= 0 } } }
+    for my $depth (0 .. 2) { my @next;
+        for (@now) { my ($i, $why) = @$_; next if $done{$i}++; my $z = fend($i) - $fun[$i]; next if $z > 60000 || $m > 400; $m++; my @w = unpack('V*', at($text->{off} + $fun[$i] - $text->{addr}, $z));
+            printf $r "function %x size %x depth %d %s\n", $fun[$i], $z, $depth, $why;
+            for my $k (0 .. $#w) { my $op = $w[$k] & 0xfc000000; next unless $op == 0x94000000 || $op == 0x14000000; my $im = $w[$k] & 0x3ffffff; $im -= 0x4000000 if $im & 0x2000000;
+                my $j = $isfun->($fun[$i] + 4 * ($k + $im)); push @next, [$j, sprintf 'from:%x', $fun[$i]] if $j >= 0 && $j != $i }
+            while (my @l = splice(@w, 0, 12)) { print $r '  ', join(' ', map { sprintf '%08x', $_ } @l), "\n" } }
+        @now = @next }
+    print $r "end\n"; close $r or die "cannot write $out: $!\n";
+    printf "%d places, %d functions written: %s (%d KB)\n", $n, $m, $out, (-s $out) / 1024; exit 0;
+}
 if ($draws eq 'forest') {
     my (%text, %root, %n, %why); print "reading the code (a minute or so)...\n";
     for my $s (grep { $_->{seg} eq '__TEXT' && $_->{name} =~ /^__(?:cstring|const)$/ } @sec) { my $d = at($s->{off}, $s->{size});

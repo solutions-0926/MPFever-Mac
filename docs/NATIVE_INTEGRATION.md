@@ -147,7 +147,15 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
   - **Still different** in the session of 2027-01-01 (four resynchronisations in 12 minutes), before that order was known: the trees
     of `reforestation.script.tl` were planted in other steps, which it explains. Persons chose a new destination in only one of the
     games, or another one, almost only in towns with lines. The code of that choice (`100a8cea8`, `d578e0`) is the same in both games;
-    that the persons start from another edge may be the cause, which is a guess. Tried outside the game only: **not yet in the game**.
+    that the persons start from another edge may be the cause, which is a guess.
+    In the next one (0.9.18.3, 121 places) the trees no longer differed; still eight resynchronisations in 21 minutes, from persons.
+  - **Each person's own start value.** Where a person goes and which way they take is drawn with a number of their own, made of their id
+    and how often that id was given away. It is computed in line on the Mac, so the search for the draws had passed it over: for the
+    destination at `100d7b6e0` (Windows: `10cfa80` calls `dcb150`, the same over Microsoft's hash), for the way at `100a78578`, and from
+    the latter, at four places, how the person weighs a walk, the roads and a line (`100a78740`, `100a78814`, `100a78a88`,
+    `100a78c38`: 0.5 to 1.5). 127 places now. The Windows counterpart of the five places in `100a782dc` was not read: they follow the
+    same scheme. All 1270 functions read were searched for more; what is left is hash tables, map making and the animals.
+    `find-engine.pl seeds` lists such places in the whole game. Tried outside the game only: **not yet in the game**.
   - Known and left: where the game takes `std::default_random_engine`, Windows has `mt19937` and the Mac `minstd_rand`. Animals'
     movement (`100ca1784`, Windows `feee20`) and the look of town buildings (`100f5b220`, `13e9820`) therefore still differ.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in

@@ -245,13 +245,15 @@ static void Place(const Site& s)
         auto wide = [](uint32_t v) { return (uint64_t)(int64_t)(int32_t)v; };
         auto more = [](uint64_t v) { return (v << 6) + (v >> 2) + 0x9e3779b9; };
         for (uint32_t i = 0; i < 400; i++) {
-            uint32_t a = s.kind == SEED_K || s.kind == SEED_3 ? (uint32_t)s.off : i % 5 ? i * 7919 : 0u - i, b = i % 7 ? i * 104729 : 0u - 1 - i, c = i % 11 ? i : 0xffffffffu, want = 0;
+            uint32_t a = s.kind == SEED_K || s.kind == SEED_3 ? (uint32_t)s.off : i % 5 ? i * 7919 : 0u - i, b = i % 7 ? i * 104729 : 0u - 1 - i, c = i % 11 ? i : 0xffffffffu;
+            uint64_t want = 0;
             uint64_t s1 = wide(a) + 0x9e3779b9, s2 = (wide(b) + more(s1)) ^ s1;
             Run r = Fresh(s);
             if (s.base >= 0 && s.base != 31) r.x[s.base] = (uint64_t)(uintptr_t)base;
             At<uint64_t>((uint64_t)(uintptr_t)base, (uint64_t)(int64_t)s.off & ~7ull) = 0;
             if (s.kind == SEED_K) { r.x[s.raw] = (uint32_t)(b + more(s1)); want = WinLast(WinFirst(a), b); }
             if (s.kind == SEED_2) { r.x[s.raw] = s1; r.x[s.state] = (uint32_t)(b + more(s1)); want = WinLast(WinFirst(a), b); }
+            if (s.kind == SEED_RATE) { r.x[s.raw] = s1; want = WinNext(WinFirst(a), s.on); }      // 64 bits: a number modulo 10000 follows
             if (s.kind == SEED_3 || s.kind == SEED_TOWN) { r.x[s.raw] = s2; r.x[s.state] = (uint32_t)(c + more(s2)); want = WinLast(WinNext(WinFirst(a), b), c); }
             if (s.kind == SEED_TOWN) At<uint64_t>((uint64_t)(uintptr_t)base, (uint64_t)(int64_t)s.off) = s1;
             if (s.kind == SEED_1) { r.x[s.raw] = i + 1; want = WinHash(i + 1) % 0x7fffffff; if (!want) want = 1; }
@@ -261,7 +263,7 @@ static void Place(const Site& s)
                 memcpy(r.q[s.raw], &x, 4);
                 if (s.state >= 0) memcpy(r.q[s.state], &y, 4); else memcpy(&kept, &y, 4);
                 x += 0; memcpy(&xs, &x, 4); memcpy(&ys, &y, 4);
-                want = (WinHash(xs) + 7) * (WinHash(ys) + 11) + s.on;
+                want = (uint32_t)((WinHash(xs) + 7) * (WinHash(ys) + 11) + s.on);
             }
             Run o = r;
             if (s.to >= 0) o.x[s.to] = want;
@@ -355,7 +357,7 @@ int main()
     Check(true, "one other word: nothing changed");
     lay(); run();
     int patches = g_patches;
-    Check(strstr(g_said, "roads in order") && patches == (int)COUNT + 3, "every place changed");
+    Check(strstr(g_said, "roads in order") && patches == (int)COUNT + 4, "every place changed");
     for (int k = 0; k < patches; k++) { lay(); g_refuse = k; run(); g_refuse = -1; if (!same() || !strstr(g_said, "the system refused")) Check(false, "refused by the system"); }
     Check(true, "refused by the system: everything as it was");
     setenv("MPFEVER_NODRAWS", "1", 1); lay(); run(); unsetenv("MPFEVER_NODRAWS");
@@ -373,7 +375,7 @@ int main()
         uint32_t a = After(s), was, b = Branch(a, 0x1000000, 0x14000000);
         memcpy(&was, g_mem + a, 4); memcpy(g_mem + a, &b, 4);
         mprotect(g_mem, SIZE, PROT_READ | PROT_EXEC);
-        for (uint32_t c : { s.at, a, (uint32_t)0x1000000, WHOLE[0].at, WHOLE[1].at, WHOLE[2].at }) __builtin___clear_cache((char*)g_mem + c, (char*)g_mem + c + 1024);
+        for (uint32_t c : { s.at, a, (uint32_t)0x1000000, WHOLE[0].at, WHOLE[1].at, WHOLE[2].at, WHOLE[3].at }) __builtin___clear_cache((char*)g_mem + c, (char*)g_mem + c + 1024);
         Place(s);
         mprotect(g_mem, SIZE, PROT_READ | PROT_WRITE);
         memcpy(g_mem + a, &was, 4);

@@ -95,6 +95,7 @@ static const uint64_t GOLD = 0x9e3779b9;
 static uint64_t Hash(uint32_t v) { uint64_t h = 0xcbf29ce484222325; for (int i = 0; i < 4; i++) h = (h ^ (v >> 8 * i & 255)) * 0x100000001b3; return h; }
 static uint64_t More(uint64_t s) { return GOLD + (s << 6) + (s >> 2); }
 static uint64_t Combine(uint64_t s, uint32_t v) { return s ^ (Hash(v) + More(s)); }
+static uint64_t Rate(uint32_t seed, uint32_t which) { return Combine(Combine(0, seed), which); }
 static uint32_t Seed2(uint32_t a, uint32_t b) { return (uint32_t)Combine(Combine(0, a), b); }
 static uint32_t Seed3(uint32_t a, uint32_t b, uint32_t c) { return (uint32_t)Combine(Combine(Combine(0, a), b), c); }
 static uint32_t FloatHash(uint32_t bits) { return (uint32_t)Hash(bits << 1 ? bits : 0); }                                            // -0 is 0
@@ -105,6 +106,7 @@ static const Whole1 WHOLE[] = {                                // they leave roo
     { 0x40a9fc, 916, 0xb7089243, (void*)&DrawInt, "uniform_int_distribution<int>" },
     { 0xfa5a54, 756, 0xf3286182, (void*)&DrawLong, "uniform_int_distribution<unsigned long>" },
     { 0xa9dc14, 404, 0x13b8d649, (void*)&DrawNormal, "normal_distribution<double>" },
+    { 0xde9804, 308, 0x047ee1cb, nullptr, "the loop of the shuffle at de9800 (MIX_A), which nothing else enters" },
 };
 
 // ---- The other draws are part of the functions that need them. One instruction of each is replaced, a branch to our code:
@@ -135,6 +137,7 @@ enum Kind : uint8_t {
     SEED_2,     // of (a, b): x<raw> = a + GOLD, w<state> = b + More(x<raw>)
     SEED_3,     // of (off, a, b): x<raw> = (a + More(off + GOLD)) ^ (off + GOLD), w<state> = b + More(x<raw>)
     SEED_TOWN,  // of (a, b, c): as SEED_3, a + GOLD in memory
+    SEED_RATE,  // of (a, on), all 64 bits, for a number modulo 10000: x<raw> = a + GOLD
     SEED_1,     // str: of w<raw> alone, the generator's state itself
     SEED_XY,    // of two floats, s<raw> and s<state> (-1: in memory), and a number (on)
 };
@@ -178,6 +181,10 @@ static const Site SITES[] = {
     { 0xd4dc70, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 13, 0 }, { 0xd76914, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 3, 0 }, { 0xd79984, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 4, 0 },
     { 0xd7b35c, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 4, 0 }, { 0xbbf310, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 21, 0 }, { 0xa8cefc, 0x4a090108, SEED_2, 9, 8, 8, -1, 0, 0 },
     { 0xa7843c, 0x4a080128, SEED_2, 8, 8, 9, -1, 0, 0 }, { 0xf92544, 0x4a080128, SEED_2, 8, 8, 9, -1, 0, 0 }, { 0xad4f58, 0x4a080128, SEED_TOWN, 8, 8, 9, 31, 48, 0 },
+    // whose way or destination it is: the person and how often their id was given away; then how they weigh a walk, the roads and a line
+    { 0xd7b6e0, 0x4a08013c, SEED_2, 8, 28, 9, -1, 0, 0 }, { 0xa78578, 0xca080136, SEED_2, 8, 22, 9, -1, 0, 0 },
+    { 0xa78740, 0xca160108, SEED_RATE, 22, 8, -1, -1, 0, 436436 }, { 0xa78a88, 0xca080128, SEED_RATE, 8, 8, -1, -1, 0, 436436 },
+    { 0xa78814, 0xca080128, SEED_RATE, 8, 8, -1, -1, 0, 12364532 }, { 0xa78c38, 0xca160108, SEED_RATE, 22, 8, -1, -1, 0, 12364532 },
     { 0xfe6128, 0xb9005be8, SEED_1, 27, -1, -1, 31, 88, 0 }, { 0x4ec3dc, 0x1b0a2d2a, SEED_XY, 2, 10, 0, -1, 0, 0x44572176 }, { 0x4ec478, 0x1b092388, SEED_XY, 11, 8, 0, -1, 0, 0xfd6ea13c },
     { 0x4ec510, 0x0b0a012a, SEED_XY, 11, 10, 0, -1, 0, 0x0c1c011e }, { 0x4ec58c, 0x0b080128, SEED_XY, 11, 8, -1, 29, -176, 0x457b8794 },
     // trees
@@ -195,11 +202,11 @@ static uint32_t After(const Site& s)
     return s.on && !IsSeed(s.kind) ? s.on : s.at + 4;
 }
 // A branch reaches 128 MB, our library may be farther: the ways lie in the three functions no longer used, behind the jump at their
-// start. At ROOM[0] first the way to our library (four words), then for each place four: the two registers a call needs are put
+// start, and in the loop of a shuffle that is ours now. At ROOM[0] first the way to our library (four words), then for each place four: the two registers a call needs are put
 // away below the function's own 128 bytes, the call, the registers back, the branch back.
-static const struct { uint32_t at, ways; } ROOM[] = { { 0x40a9fc + 32, (916 - 32) / 16 }, { 0xfa5a54 + 16, (756 - 16) / 16 }, { 0xa9dc14 + 16, (404 - 16) / 16 } };
+static const struct { uint32_t at, ways; } ROOM[] = { { 0x40a9fc + 32, (916 - 32) / 16 }, { 0xfa5a54 + 16, (756 - 16) / 16 }, { 0xa9dc14 + 16, (404 - 16) / 16 }, { 0xde9804, 308 / 16 } };
 static const uint32_t OUT = 0x40a9fc + 16;
-static_assert(COUNT <= (916 - 32) / 16 + (756 - 16) / 16 + (404 - 16) / 16, "a way for every place");
+static_assert(COUNT <= (916 - 32) / 16 + (756 - 16) / 16 + (404 - 16) / 16 + 308 / 16, "a way for every place");
 static uint32_t WayAt(size_t i) { size_t k = 0; while (i >= ROOM[k].ways) i -= ROOM[k++].ways; return ROOM[k].at + (uint32_t)i * 16; }
 static size_t PlaceOf(uint32_t way) { size_t k = 0, i = 0; while (way < ROOM[k].at || way >= ROOM[k].at + ROOM[k].ways * 16) i += ROOM[k++].ways; return i + (way - ROOM[k].at) / 16; }
 static uint32_t Branch(uint32_t from, uint32_t to, uint32_t op) { return op | (((uint32_t)(to - from) >> 2) & 0x3ffffff); }
@@ -285,6 +292,7 @@ extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs
     }
     case SEED_K: r->x[s.to] = Seed2((uint32_t)s.off, (uint32_t)(r->x[s.raw] - More((uint32_t)s.off + GOLD))); return;
     case SEED_2: { uint64_t a = r->x[s.raw]; r->x[s.to] = Seed2((uint32_t)(a - GOLD), (uint32_t)(r->x[s.state] - More(a))); return; }
+    case SEED_RATE: r->x[s.to] = Rate((uint32_t)(r->x[s.raw] - GOLD), s.on); return;
     case SEED_3: case SEED_TOWN: {
         uint64_t a = s.kind == SEED_3 ? (uint64_t)s.off + GOLD : At<uint64_t>((uint64_t)(uintptr_t)kept), b = r->x[s.raw];
         r->x[s.to] = Seed3((uint32_t)(a - GOLD), (uint32_t)((b ^ a) - More(a)), (uint32_t)(r->x[s.state] - More(b)));
@@ -372,15 +380,15 @@ static const char* Known(const GameImage& g)
 }
 static const char* Change(const GameImage& g)
 {
-    static uint32_t was[3][229];
-    size_t heads[3], i = 0;
+    static uint32_t was[4][229];
+    size_t heads[4], i = 0;
     int r = 0;
-    for (size_t k = 0; k < 3; k++) { heads[k] = (ROOM[k].at - WHOLE[k].at) / 4 + ROOM[k].ways * 4; memcpy(was[k], Code(g, WHOLE[k].at), heads[k] * 4); }
-    for (size_t k = 0; k < 3 && !r; k++) {
+    for (size_t k = 0; k < 4; k++) { heads[k] = (ROOM[k].at - WHOLE[k].at) / 4 + ROOM[k].ways * 4; memcpy(was[k], Code(g, WHOLE[k].at), heads[k] * 4); }
+    for (size_t k = 0; k < 4 && !r; k++) {
         uint32_t w[229] = { 0x58000050, 0xd61f0200 };          // ldr x16,#8 ; br x16
         uint64_t to = (uint64_t)(uintptr_t)WHOLE[k].to;
         memcpy(w + 2, &to, 8);
-        size_t n = 4;
+        size_t n = to ? 4 : 0;
         if (!k) { w[4] = 0x58000050; w[5] = 0xd61f0200; to = (uint64_t)(uintptr_t)&mpfever_draw; memcpy(w + 6, &to, 8); n = 8; }
         for (size_t left = ROOM[k].ways; left && i < COUNT; left--, i++) {
             uint32_t at = WayAt(i);
@@ -398,7 +406,7 @@ static const char* Change(const GameImage& g)
     }
     if (!r) return nullptr;
     for (const Site& s : SITES) if (*Code(g, s.at) != s.is) PlatformPatch(Code(g, s.at), &s.is, 1);
-    for (size_t k = 0; k < 3; k++) if (memcmp(was[k], Code(g, WHOLE[k].at), heads[k] * 4)) PlatformPatch(Code(g, WHOLE[k].at), was[k], heads[k]);
+    for (size_t k = 0; k < 4; k++) if (memcmp(was[k], Code(g, WHOLE[k].at), heads[k] * 4)) PlatformPatch(Code(g, WHOLE[k].at), was[k], heads[k]);
     return "the system refused the change";
 }
 void FixDraws(const GameImage& g, void (*say)(const char*))
