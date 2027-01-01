@@ -50,6 +50,24 @@ template <class T> static void WinShuffle(std::vector<T>& v, uint32_t& g)
         break;
     }
 }
+// Start values as the Windows game makes them: the last hash in 32 bits, the ones before in 64
+static uint32_t WinHash(uint32_t v) { uint32_t h = 0x84222325; for (int i = 0; i < 4; i++) { h ^= v & 255; h *= 0x1b3; v >>= 8; } return h; }
+static uint64_t WinHash64(uint32_t v) { uint64_t h = 0xcbf29ce484222325ull; for (int i = 0; i < 4; i++) { h ^= v & 255; h *= 0x100000001b3ull; v >>= 8; } return h; }
+static uint64_t WinFirst(uint32_t v) { return WinHash64(v) + 0x9e3779b9; }
+static uint64_t WinNext(uint64_t s, uint32_t v) { return (WinHash64(v) + ((s >> 2) + (s << 6) + 0x9e3779b9)) ^ s; }
+static uint32_t WinLast(uint64_t s, uint32_t v) { return (WinHash(v) + ((uint32_t)s << 6) + (uint32_t)(s >> 2) + 0x9e3779b9u) ^ (uint32_t)s; }
+static void Starts()
+{
+    // the constants the Windows game's compiler made: 10c0310 (10), 1099580 (13), 645d00 (0 for the float 0)
+    Check(WinFirst(10) == 0x8cf02ed39a1eeb58ull && ((WinFirst(10) >> 2) + (WinFirst(10) << 6) + 0x9e3779b9) == 0x5f47c09c0c7a0a8full, "a start value's first number: the Windows game's constants");
+    Check((uint32_t)WinFirst(13) == 0x3ea6c361 && (uint32_t)((WinFirst(13) >> 2) + (WinFirst(13) << 6) + 0x9e3779b9) == 0x979202d1, "another first number");
+    bool ok = true;
+    for (uint32_t i = 0; i < 100000; i++) {
+        uint32_t a = i % 40, b = i * 2654435761u, c = i % 3 ? i : 0u - i;
+        ok &= Seed2(a, b) == WinLast(WinFirst(a), b) && Seed3(a, b, c) == WinLast(WinNext(WinFirst(a), b), c);
+    }
+    Check(ok && FloatHash(0x80000000) == WinHash(0) && FloatHash(0x3f800000) == WinHash(0x3f800000), "start values: as the Windows game's");
+}
 static uint32_t Seed(uint32_t i) { return i % 9 == 0 ? Before(0x7fffffff - 1 - i % 1000) : i % 9 == 1 ? Before(0x7f000001 - i % 3) : 1 + i * 2654435761u % 0x7ffffffe; }
 static void Draws()
 {
@@ -223,6 +241,49 @@ static void Place(const Site& s)
         }
         return;
     }
+    if (IsSeed(s.kind)) {                                      // the registers as the Mac game's code has them: a number is its own hash
+        auto wide = [](uint32_t v) { return (uint64_t)(int64_t)(int32_t)v; };
+        auto more = [](uint64_t v) { return (v << 6) + (v >> 2) + 0x9e3779b9; };
+        for (uint32_t i = 0; i < 400; i++) {
+            uint32_t a = s.kind == SEED_K || s.kind == SEED_3 ? (uint32_t)s.off : i % 5 ? i * 7919 : 0u - i, b = i % 7 ? i * 104729 : 0u - 1 - i, c = i % 11 ? i : 0xffffffffu, want = 0;
+            uint64_t s1 = wide(a) + 0x9e3779b9, s2 = (wide(b) + more(s1)) ^ s1;
+            Run r = Fresh(s);
+            if (s.base >= 0 && s.base != 31) r.x[s.base] = (uint64_t)(uintptr_t)base;
+            At<uint64_t>((uint64_t)(uintptr_t)base, (uint64_t)(int64_t)s.off & ~7ull) = 0;
+            if (s.kind == SEED_K) { r.x[s.raw] = (uint32_t)(b + more(s1)); want = WinLast(WinFirst(a), b); }
+            if (s.kind == SEED_2) { r.x[s.raw] = s1; r.x[s.state] = (uint32_t)(b + more(s1)); want = WinLast(WinFirst(a), b); }
+            if (s.kind == SEED_3 || s.kind == SEED_TOWN) { r.x[s.raw] = s2; r.x[s.state] = (uint32_t)(c + more(s2)); want = WinLast(WinNext(WinFirst(a), b), c); }
+            if (s.kind == SEED_TOWN) At<uint64_t>((uint64_t)(uintptr_t)base, (uint64_t)(int64_t)s.off) = s1;
+            if (s.kind == SEED_1) { r.x[s.raw] = i + 1; want = WinHash(i + 1) % 0x7fffffff; if (!want) want = 1; }
+            if (s.kind == SEED_XY) {
+                float x = i ? (float)i * 1.37f - 100 : -0.0f, y = i % 9 ? 3000 - (float)i * 2.5f : 0;
+                uint32_t xs, ys;
+                memcpy(r.q[s.raw], &x, 4);
+                if (s.state >= 0) memcpy(r.q[s.state], &y, 4); else memcpy(&kept, &y, 4);
+                x += 0; memcpy(&xs, &x, 4); memcpy(&ys, &y, 4);
+                want = (WinHash(xs) + 7) * (WinHash(ys) + 11) + s.on;
+            }
+            Run o = r;
+            if (s.to >= 0) o.x[s.to] = want;
+            mpf_test_now = &r; mpf_test_run(&r);
+            if (!Same(r, o, s, "a start value")) return;
+            if (s.kind == SEED_1 && kept != want) { printf("  another state at %#x\n", s.at); g_bad++; return; }
+        }
+        return;
+    }
+    if (s.kind == KEEP_2) {
+        for (uint32_t i = 0; i < 400; i++) {
+            uint32_t g = Seed(i), h = g;
+            Run r = Fresh(s);
+            r.x[s.raw] = g = Step(g); r.x[s.state] = kept = Step(g);
+            Run o = r;
+            WinFloat(h); o.x[s.raw] = h; WinFloat(h); o.x[s.state] = h;
+            mpf_test_now = &r; mpf_test_run(&r);
+            if (!Same(r, o, s, "two draws")) return;
+            if (kept != h) { printf("  another state at %#x\n", s.at); g_bad++; return; }
+        }
+        return;
+    }
     for (uint32_t i = 0; i < 400; i++) {
         uint32_t g = Seed(i), h = g;
         for (int k = 0; k < (s.kind == WIDE || s.kind == PAIR ? 2 : 1); k++) g = Step(g);      // as the game's code before it did
@@ -246,7 +307,7 @@ static void Place(const Site& s)
 }
 int main()
 {
-    Draws();
+    Draws(); Starts();
     g_mem = (uint8_t*)mmap(nullptr, SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (g_mem == (uint8_t*)MAP_FAILED) return 2;
     GameImage g;
@@ -277,6 +338,10 @@ int main()
     Check(true, "refused by the system: everything as it was");
     setenv("MPFEVER_NODRAWS", "1", 1); lay(); run(); unsetenv("MPFEVER_NODRAWS");
     Check(same() && strstr(g_said, "off (MPFEVER_NODRAWS)"), "switched off: nothing changed");
+    setenv("MPFEVER_NOSEEDS", "1", 1); lay(); run(); unsetenv("MPFEVER_NOSEEDS");
+    bool left = strstr(g_said, "start values off") != nullptr;
+    for (const Site& s : SITES) left &= (memcmp(g_mem + s.at, &s.is, 4) == 0) == IsSeed(s.kind);
+    Check(left, "start values switched off: only the draws changed");
     lay(); run();
     // where each place goes on: the way out, a branch to a jump. Only the right one is there: another is no instruction.
     uint32_t land[4] = { 0x58000051, 0xd61f0220 };             // ldr x17,#8 ; br x17
@@ -286,7 +351,7 @@ int main()
         uint32_t a = After(s), was, b = Branch(a, 0x1000000, 0x14000000);
         memcpy(&was, g_mem + a, 4); memcpy(g_mem + a, &b, 4);
         mprotect(g_mem, SIZE, PROT_READ | PROT_EXEC);
-        for (uint32_t c : { s.at, a, (uint32_t)0x1000000, WHOLE[0].at, WHOLE[1].at }) __builtin___clear_cache((char*)g_mem + c, (char*)g_mem + c + 1024);
+        for (uint32_t c : { s.at, a, (uint32_t)0x1000000, WHOLE[0].at, WHOLE[1].at, WHOLE[2].at }) __builtin___clear_cache((char*)g_mem + c, (char*)g_mem + c + 1024);
         Place(s);
         mprotect(g_mem, SIZE, PROT_READ | PROT_WRITE);
         memcpy(g_mem + a, &was, 4);

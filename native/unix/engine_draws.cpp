@@ -1,8 +1,9 @@
-// Random numbers. The Mac and the Windows game have the same generator (minstd_rand: x*48271 mod 2^31-1) and the same seeds, but what a
-// draw makes of its numbers is the C++ library's: Microsoft's in the Windows game, Apple's in the Mac game. They differ in every
-// value, now and then in how many numbers a draw takes, and wholly in how a list is shuffled: each town, person and vehicle the
-// simulation draws for went its own way. The Windows game is what everybody else plays: here the Mac game's draws become
-// Microsoft's, read from the Windows game's code (build 40464). docs/NATIVE_INTEGRATION.md says how the places were matched.
+// Random numbers. The Mac and the Windows game have the same generator (minstd_rand: x*48271 mod 2^31-1), but its start values are
+// made with the C++ library's hashes, and what a draw makes of its numbers is the library's too: Microsoft's in the Windows game,
+// Apple's in the Mac game. The draws differ in every value, now and then in how many numbers one takes, and wholly in how a list is
+// shuffled: each town, person and vehicle the simulation draws for went its own way. The Windows game is what everybody else plays:
+// here the Mac game's become Microsoft's, read from the Windows game's code (build 40464). docs/NATIVE_INTEGRATION.md says how the
+// places were matched.
 #include "lua_hook.h"
 #include "engine_code.h"
 #include <stdio.h>
@@ -87,8 +88,20 @@ static double DrawNormal(Normal* d, uint32_t* g, double mean, double sigma)
     }
     return __builtin_fma(v, sigma, mean);
 }
+// ---- Start values. The game makes them of numbers (which draw it is, the simulation's step, whose draw it is) with hash_combine over
+// std::hash: Microsoft's is FNV-1a over the number's bytes, Apple's the number itself. The rest is the game's own, 64 bits wide,
+// and the generator takes the lower 32.
+static const uint64_t GOLD = 0x9e3779b9;
+static uint64_t Hash(uint32_t v) { uint64_t h = 0xcbf29ce484222325; for (int i = 0; i < 4; i++) h = (h ^ (v >> 8 * i & 255)) * 0x100000001b3; return h; }
+static uint64_t More(uint64_t s) { return GOLD + (s << 6) + (s >> 2); }
+static uint64_t Combine(uint64_t s, uint32_t v) { return s ^ (Hash(v) + More(s)); }
+static uint32_t Seed2(uint32_t a, uint32_t b) { return (uint32_t)Combine(Combine(0, a), b); }
+static uint32_t Seed3(uint32_t a, uint32_t b, uint32_t c) { return (uint32_t)Combine(Combine(Combine(0, a), b), c); }
+static uint32_t FloatHash(uint32_t bits) { return (uint32_t)Hash(bits << 1 ? bits : 0); }                                            // -0 is 0
+static uint32_t State(uint32_t seed) { seed %= MOD; return seed ? seed : 1; }                                                        // minstd_rand's of a start value
+
 struct Whole1 { uint32_t at, size, sum; void* to; const char* what; };
-static const Whole1 WHOLE[] = {                                // the first two leave room for the ways to our code (ROOM)
+static const Whole1 WHOLE[] = {                                // they leave room for the ways to our code (ROOM)
     { 0x40a9fc, 916, 0xb7089243, (void*)&DrawInt, "uniform_int_distribution<int>" },
     { 0xfa5a54, 756, 0xf3286182, (void*)&DrawLong, "uniform_int_distribution<unsigned long>" },
     { 0xa9dc14, 404, 0x13b8d649, (void*)&DrawNormal, "normal_distribution<double>" },
@@ -109,7 +122,17 @@ enum Kind : uint8_t {
     WAITING,    // str x0,[sp,#144]: the vehicles at a stop
     PLACES,     // movi v0.2d,#0: the places a person may go to, {first, end} at [sp+88]
     ROAD,       // str x<raw>,[x<base>,#16]: a road's entry was added, 20 bytes each, {first, end} at [x<base>+8]
+    // two numbers drawn one after the other: str w<state>,[..], the first in w<raw>; the floats are made later (TURN)
+    KEEP_2,
+    // start values, made of hashes (see Hash): the last "eor" or "add" of one, w<to> the value before the generator's own modulo
+    SEED_K,     // of (off, a): w<raw> = a + More(off + GOLD)
+    SEED_2,     // of (a, b): x<raw> = a + GOLD, w<state> = b + More(x<raw>)
+    SEED_3,     // of (off, a, b): x<raw> = (a + More(off + GOLD)) ^ (off + GOLD), w<state> = b + More(x<raw>)
+    SEED_TOWN,  // of (a, b, c): as SEED_3, a + GOLD in memory
+    SEED_1,     // str: of w<raw> alone, the generator's state itself
+    SEED_XY,    // of two floats, s<raw> and s<state> (-1: in memory), and a number (on)
 };
+static bool IsSeed(Kind k) { return k >= SEED_K; }
 struct Site { uint32_t at, is; Kind kind; int8_t raw, to, state, base; int16_t off; uint32_t on; };      // the state's register and place in memory, -1 none, base 31 sp; on: where the code goes on, 0 the next
 static const Site SITES[] = {
     { 0xa84e10, 0x1e038500, DRAW, 8, 0, -1, 10, 0, 0 }, { 0xa8d8e8, 0x1e038501, DRAW, 8, 1, 9, -1, 0, 0 }, { 0xa9ca44, 0x1e038580, DRAW, 12, 0, 11, -1, 0, 0 },
@@ -142,20 +165,36 @@ static const Site SITES[] = {
     { 0x39a3c1c, 0xf9000b14, ROAD, 20, -1, -1, 24, 16, 0 }, { 0x39a40f8, 0xf9000b54, ROAD, 20, -1, -1, 26, 16, 0 },
     { 0x39a4138, 0xf9000b33, ROAD, 19, -1, -1, 25, 16, 0 }, { 0x39a42d0, 0xf9000b33, ROAD, 19, -1, -1, 25, 16, 0 },
     { 0x39a4314, 0xf9000b13, ROAD, 19, -1, -1, 24, 16, 0 }, { 0x39a44a4, 0xf9000b13, ROAD, 19, -1, -1, 24, 16, 0 },
+    // the start values
+    { 0xd71c70, 0x4a080128, SEED_3, 8, 8, 9, -1, 10, 0 }, { 0xd6ffc8, 0x4a080128, SEED_3, 8, 8, 9, -1, 10, 0 }, { 0xd72c20, 0x4a080128, SEED_3, 8, 8, 9, -1, 1, 0 },
+    { 0xd75fb4, 0x4a080128, SEED_3, 8, 8, 9, -1, 2, 0 }, { 0xd87f38, 0x4a080128, SEED_3, 8, 8, 9, -1, 5, 0 }, { 0xd884cc, 0x4a080128, SEED_3, 8, 8, 9, -1, 6, 0 },
+    { 0xd9331c, 0x4a080128, SEED_3, 8, 8, 9, -1, 7, 0 }, { 0xd94f88, 0x4a080128, SEED_3, 8, 8, 9, -1, 8, 0 }, { 0xd85794, 0x4a080128, SEED_3, 8, 8, 9, -1, 9, 0 },
+    { 0xd4dc70, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 13, 0 }, { 0xd76914, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 3, 0 }, { 0xd79984, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 4, 0 },
+    { 0xd7b35c, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 4, 0 }, { 0xbbf310, 0x4a0a0108, SEED_K, 8, 8, -1, -1, 21, 0 }, { 0xa8cefc, 0x4a090108, SEED_2, 9, 8, 8, -1, 0, 0 },
+    { 0xa7843c, 0x4a080128, SEED_2, 8, 8, 9, -1, 0, 0 }, { 0xf92544, 0x4a080128, SEED_2, 8, 8, 9, -1, 0, 0 }, { 0xad4f58, 0x4a080128, SEED_TOWN, 8, 8, 9, 31, 48, 0 },
+    { 0xfe6128, 0xb9005be8, SEED_1, 27, -1, -1, 31, 88, 0 }, { 0x4ec3dc, 0x1b0a2d2a, SEED_XY, 2, 10, 0, -1, 0, 0x44572176 }, { 0x4ec478, 0x1b092388, SEED_XY, 11, 8, 0, -1, 0, 0xfd6ea13c },
+    { 0x4ec510, 0x0b0a012a, SEED_XY, 11, 10, 0, -1, 0, 0x0c1c011e }, { 0x4ec58c, 0x0b080128, SEED_XY, 11, 8, -1, 29, -176, 0x457b8794 },
+    // trees
+    { 0x4ec454, 0x1e038544, DRAW, 10, 4, -1, -1, 0, 0 }, { 0x4ec4c8, 0x1e038502, DRAW, 8, 2, -1, -1, 0, 0 }, { 0x4ec56c, 0x1e038503, DRAW, 8, 3, -1, -1, 0, 0 },
+    { 0x4ec5dc, 0x1e038503, DRAW, 8, 3, -1, -1, 0, 0 }, { 0x4d1394, 0x1e038520, DRAW, 9, 0, 8, -1, 0, 0 }, { 0x4d13dc, 0x1e038503, DRAW, 8, 3, -1, 27, 0, 0 },
+    { 0x4df4fc, 0x1e038522, DRAW, 9, 2, 8, -1, 0, 0 }, { 0x4df538, 0x1e038503, DRAW, 8, 3, -1, 31, 276, 0 }, { 0x4df950, 0xb90117f6, KEEP_2, 21, -1, 22, 31, 276, 0 },
+    { 0x4df9d8, 0x1e038540, DRAW, 10, 0, -1, 31, 276, 0 }, { 0x4dfd44, 0x1e038500, TURN, 8, 0, -1, -1, 0, 0 }, { 0x4dfd60, 0x1e038501, TURN, 8, 1, -1, -1, 0, 0 },
+    { 0x4f2f4c, 0x1e038500, DRAW, 8, 0, -1, 1, 0, 0 }, { 0x4f30e8, 0xb9000154, KEEP, -1, -1, 20, 10, 0, 0 }, { 0x4f3154, 0x1e038500, TURN, 8, 0, -1, -1, 0, 0 },
 };
 static const size_t COUNT = sizeof(SITES) / sizeof(*SITES);
 // where the code goes on: after a shuffle behind its loop
 static uint32_t After(const Site& s)
 {
-    return s.on ? s.on : s.at + 4;
+    return s.on && !IsSeed(s.kind) ? s.on : s.at + 4;
 }
-// A branch reaches 128 MB, our library may be farther: the ways lie in the two functions no longer used, behind the jump at their
+// A branch reaches 128 MB, our library may be farther: the ways lie in the three functions no longer used, behind the jump at their
 // start. At ROOM[0] first the way to our library (four words), then for each place four: the two registers a call needs are put
 // away below the function's own 128 bytes, the call, the registers back, the branch back.
-static const struct { uint32_t at, words; } ROOM[] = { { 0x40a9fc + 16, 225 }, { 0xfa5a54 + 16, 185 } };
-static const size_t FIRST_ROOM = (225 - 4) / 4;
-static_assert(COUNT <= FIRST_ROOM + 185 / 4, "a way for every place");
-static uint32_t WayAt(size_t i) { return i < FIRST_ROOM ? ROOM[0].at + 16 + (uint32_t)i * 16 : ROOM[1].at + (uint32_t)(i - FIRST_ROOM) * 16; }
+static const struct { uint32_t at, ways; } ROOM[] = { { 0x40a9fc + 32, (916 - 32) / 16 }, { 0xfa5a54 + 16, (756 - 16) / 16 }, { 0xa9dc14 + 16, (404 - 16) / 16 } };
+static const uint32_t OUT = 0x40a9fc + 16;
+static_assert(COUNT <= (916 - 32) / 16 + (756 - 16) / 16 + (404 - 16) / 16, "a way for every place");
+static uint32_t WayAt(size_t i) { size_t k = 0; while (i >= ROOM[k].ways) i -= ROOM[k++].ways; return ROOM[k].at + (uint32_t)i * 16; }
+static size_t PlaceOf(uint32_t way) { size_t k = 0, i = 0; while (way < ROOM[k].at || way >= ROOM[k].at + ROOM[k].ways * 16) i += ROOM[k++].ways; return i + (way - ROOM[k].at) / 16; }
 static uint32_t Branch(uint32_t from, uint32_t to, uint32_t op) { return op | (((uint32_t)(to - from) >> 2) & 0x3ffffff); }
 static const uint8_t* g_code;
 
@@ -187,12 +226,11 @@ template <size_t WORDS> static void SortIds(uint64_t first, uint64_t end)
         *k = w;
     }
 }
-static bool g_order, g_roads;
+static bool g_order, g_roads, g_seeds;
 
 extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs* r)
 {
-    size_t at = (size_t)(r->x[30] - 8 - (uint64_t)(uintptr_t)g_code);
-    const Site& s = SITES[at >= ROOM[1].at && at < ROOM[1].at + 740 ? FIRST_ROOM + (at - ROOM[1].at) / 16 : (at - ROOM[0].at - 16) / 16];
+    const Site& s = SITES[PlaceOf((uint32_t)(r->x[30] - 8 - (uint64_t)(uintptr_t)g_code))];
     uint64_t sp = (uint64_t)(uintptr_t)StackOf(r) + 160;
     uint32_t* kept = s.base < 0 ? nullptr : &At<uint32_t>(s.base == 31 ? sp : r->x[s.base], (uint64_t)(int64_t)s.off);
     auto put = [&](const void* v, size_t n) { memset(r->q[s.to], 0, 16); memcpy(r->q[s.to], v, n); };
@@ -208,6 +246,27 @@ extern "C" __attribute__((visibility("hidden"), used)) void mpfever_draw_do(Regs
         return;
     }
     case KEEP: { uint32_t g = (uint32_t)r->x[s.state]; Accept(g); r->x[s.state] = g; *kept = g; return; }
+    case KEEP_2: {
+        uint32_t g = (uint32_t)r->x[s.raw];
+        Accept(g); r->x[s.raw] = g;
+        Next(g); Accept(g); r->x[s.state] = *kept = g;
+        return;
+    }
+    case SEED_K: r->x[s.to] = Seed2((uint32_t)s.off, (uint32_t)(r->x[s.raw] - More((uint32_t)s.off + GOLD))); return;
+    case SEED_2: { uint64_t a = r->x[s.raw]; r->x[s.to] = Seed2((uint32_t)(a - GOLD), (uint32_t)(r->x[s.state] - More(a))); return; }
+    case SEED_3: case SEED_TOWN: {
+        uint64_t a = s.kind == SEED_3 ? (uint64_t)s.off + GOLD : At<uint64_t>((uint64_t)(uintptr_t)kept), b = r->x[s.raw];
+        r->x[s.to] = Seed3((uint32_t)(a - GOLD), (uint32_t)((b ^ a) - More(a)), (uint32_t)(r->x[s.state] - More(b)));
+        return;
+    }
+    case SEED_1: *kept = State((uint32_t)Hash((uint32_t)r->x[s.raw])); return;
+    case SEED_XY: {
+        uint32_t x, y;
+        memcpy(&x, r->q[s.raw], 4);
+        if (s.state < 0) y = *kept; else memcpy(&y, r->q[s.state], 4);
+        r->x[s.to] = (FloatHash(x) + 7) * (FloatHash(y) + 11) + s.on;
+        return;
+    }
     case TURN: { float f = Turn((uint32_t)r->x[s.raw]); put(&f, 4); return; }
     case WIDE: {
         uint32_t g = Before(Before(kept ? *kept : (uint32_t)r->x[s.state]));
@@ -283,26 +342,26 @@ static const char* Known(const GameImage& g)
 static const char* Change(const GameImage& g)
 {
     static uint32_t was[3][229];
-    const size_t heads[] = { 4 + ROOM[0].words, 4 + ROOM[1].words, 4 };
+    size_t heads[3], i = 0;
     int r = 0;
-    for (size_t k = 0; k < 3; k++) memcpy(was[k], Code(g, WHOLE[k].at), heads[k] * 4);
+    for (size_t k = 0; k < 3; k++) { heads[k] = (ROOM[k].at - WHOLE[k].at) / 4 + ROOM[k].ways * 4; memcpy(was[k], Code(g, WHOLE[k].at), heads[k] * 4); }
     for (size_t k = 0; k < 3 && !r; k++) {
         uint32_t w[229] = { 0x58000050, 0xd61f0200 };          // ldr x16,#8 ; br x16
         uint64_t to = (uint64_t)(uintptr_t)WHOLE[k].to;
         memcpy(w + 2, &to, 8);
         size_t n = 4;
         if (!k) { w[4] = 0x58000050; w[5] = 0xd61f0200; to = (uint64_t)(uintptr_t)&mpfever_draw; memcpy(w + 6, &to, 8); n = 8; }
-        for (size_t i = 0; i < COUNT; i++) {
-            if ((i < FIRST_ROOM ? 0u : 1u) != k) continue;
+        for (size_t left = ROOM[k].ways; left && i < COUNT; left--, i++) {
             uint32_t at = WayAt(i);
             w[n++] = 0xa9b67bf0;                               // stp x16,x30,[sp,#-160]!
-            w[n++] = Branch(at + 4, ROOM[0].at, 0x94000000);   // bl
+            w[n++] = Branch(at + 4, OUT, 0x94000000);          // bl
             w[n++] = 0xa8ca7bf0;                               // ldp x16,x30,[sp],#160
             w[n++] = Branch(at + 12, After(SITES[i]), 0x14000000);
         }
         r = PlatformPatch(Code(g, WHOLE[k].at), w, n);
     }
-    for (size_t i = 0; i < COUNT && !r; i++) {
+    for (i = 0; i < COUNT && !r; i++) {
+        if (IsSeed(SITES[i].kind) && !g_seeds) continue;
         uint32_t b = Branch(SITES[i].at, WayAt(i), 0x14000000);
         r = PlatformPatch(Code(g, SITES[i].at), &b, 1);
     }
@@ -314,16 +373,17 @@ static const char* Change(const GameImage& g)
 void FixDraws(const GameImage& g, void (*say)(const char*))
 {
     char m[200];
-    const char *e = getenv("MPFEVER_NODRAWS"), *o = getenv("MPFEVER_NOORDER");
+    const char *e = getenv("MPFEVER_NODRAWS"), *o = getenv("MPFEVER_NOORDER"), *h = getenv("MPFEVER_NOSEEDS");
     if (e && *e) { say("engine: random numbers: off (MPFEVER_NODRAWS)"); return; }
     const char* roads = getenv("MPFEVER_NOROADORDER");
     g_order = !(o && *o);
     g_roads = g_order && !(roads && *roads);
+    g_seeds = !(h && *h);
     g_code = g.base;
     const char* why = Known(g);
     if (!why) why = Change(g);
     if (why) snprintf(m, sizeof(m), "engine: random numbers: NOT fixed: %s", why);
-    else snprintf(m, sizeof(m), "engine: random numbers: as on Windows (%zu places, 3 functions)%s", COUNT, g_order ? "; vehicles, places, roads in order" : "");
+    else snprintf(m, sizeof(m), "engine: random numbers: as on Windows (%zu places, 3 functions)%s%s", COUNT, g_seeds ? "" : "; start values off (MPFEVER_NOSEEDS)", g_order ? "; vehicles, places, roads in order" : "");
     say(m);
 }
 #endif

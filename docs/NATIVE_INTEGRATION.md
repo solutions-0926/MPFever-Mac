@@ -94,7 +94,7 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     steps (`updateCount`) at `+40`, in records of 72 bytes, read inline. About 17,500 instructions multiply and add in one step;
     `tools/count-fma.ps1` counts those of the Windows game: about 20,500, so it is built that way too, and the Mac's are left alone.
     `tools/mac/find-engine.pl` reads which functions take the frames as a seed.
-    Changed since (`native/unix/engine_fixes.cpp`, build 40464 only, each word compared first; **not yet tried in the game**): the
+    Changed since (`native/unix/engine_fixes.cpp`, build 40464 only, each word compared first; loaded in the real game on 2026-12-31): the
     street field, the seven seeds, the free ids' order, the persons leaving
     buildings and arriving, the animals in one piece. Not on the Mac: tick epochs
     (`1025918b0`, taken for the place, only names them for Lua). `MPFEVER_NOORDER=1` (on every game) turns the orders and seeds off, `MPFEVER_NOTOWNFIELD=1` the
@@ -106,7 +106,7 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     of their own with fewer than 8 threads: its two questions for the number of threads (`std::thread::hardware_concurrency`, replaced by
     dyld's interposing) are answered with 2, every other caller gets the processor's number. The place is known by what it does with
     the answer; native.log says "game scripts one after the other" when the game has asked. `MPFEVER_SCRIPTPOOL=0`: off.
-    NOT yet seen in the game: only with stand-ins.
+    Seen in the real game (2026-12-31): two Lua states, as on Windows.
   - **The random numbers themselves.** Both games have the same generator (`minstd_rand`: x * 48271 modulo 2^31-1), but the Windows
     game makes its draws with Microsoft's library, the Mac game with Apple's: a `float` is `(r/127) * 2^-24`, with every `r` above
     `0x7effffff` drawn again, not `r * 2^-31`; a `double` is two numbers divided by 511; a number of a range is a product's upper bits;
@@ -116,11 +116,23 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     functions replaced whole; land vehicles are sorted by id before their shuffle, as with the Windows module. All or nothing, build
     40464 only, `MPFEVER_NODRAWS=1` turns it off. Tried outside the game: our draws and the Windows game's own code give the same
     for 10 million draws and 20,000 shuffles; 56 of the places were run inside the Mac game's own code and give the Windows numbers.
-    **Not yet tried in the game.** Left as they are: the making of maps and the interface.
+    In the real game since 2026-12-31 (82 places); persons who chose a new destination still went their own way, see the next point.
+    Left as they are: the making of maps and the interface.
   - Read since (`find-engine.pl rest`), at the same kind of places: the shuffles left (`100782748`, `100a7ff0c`, `100a91e9c`,
     `100a92a5c`; the last three are the Windows game's `d45a40`, `d5d1a0`, `d5e0c0`, the first one's was not read), and three lists the
     Windows module keeps in the ids' order: the places a person may go to (`100a89a4c`, Windows `d546a0`), the vehicles at a stop
     (`100d4db84`, `1099580`), the roads' entries (`EdgeUseManager`, `1039a3868` and `1039a3eb8`; `MPFEVER_NOROADORDER`).
+  - **The start values of the random numbers.** The generator is started anew for each draw's purpose, with a number made by
+    `hash_combine` over `std::hash` of (which draw, the simulation's step, whose draw). Microsoft's `std::hash` is FNV-1a over the
+    number's bytes, Apple's is the number itself: every start value differed, and with it every choice of a destination, a means of
+    transport or a parcel, whatever the draws did. Shown by the constants the two compilers left in the code: for the purposes 3, 4,
+    7, 9, 10, 13 and 33 they are the same numbers, hashed one way and the other. `engine_draws.cpp` makes them as Windows does at 19
+    places (persons, vehicles, destinations, town buildings, the ornaments along streets), and at the four start values of a tree,
+    made of its position as two `float`; the trees' 13 draws (15 places) follow. 120 places now. `MPFEVER_NOSEEDS=1` leaves the
+    start values alone. The counterparts of `100a782dc` and `100bbf128` in the Windows game were not read: they follow the same
+    scheme. Tried outside the game only: **not yet in the game**.
+  - Known and left: where the game takes `std::default_random_engine`, Windows has `mt19937` and the Mac `minstd_rand`. Animals'
+    movement (`100ca1784`, Windows `feee20`) and the look of town buildings (`100f5b220`, `13e9820`) therefore still differ.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
   * First start in the real game (2026-12-31, macOS 26.3.1): the library was loaded, then the game ended before its menu, "Installed
