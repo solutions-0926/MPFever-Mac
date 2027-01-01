@@ -19,8 +19,8 @@ The Linux and macOS packages play with Windows players by running the **Windows*
 `winhttp.dll`. So a release's packages take it, and the mod, from the Windows archive:
 
 ```sh
-scripts/build-linux.sh --windows-zip MPFever-0.9.17.zip        # or --winhttp native/out/winhttp.dll
-scripts/build-macos.sh arm64 --windows-zip MPFever-0.9.17.zip
+scripts/build-linux.sh --windows-zip MPFever-0.9.18.zip        # or --winhttp native/out/winhttp.dll
+scripts/build-macos.sh arm64 --windows-zip MPFever-0.9.18.zip
 ```
 
 Without either option the script makes the DLL with LLVM (`clang-cl`), for tests; without LLVM it stops. The script's output and the
