@@ -17,7 +17,7 @@ while IFS= read -r d; do                                         # the last two 
 done < <(ls -td "$ROOT"/*/ 2>/dev/null | while IFS= read -r d; do ls "$d" | grep -q '^sdump_drift_\|^players_drift' && echo "${d%/}"; done)
 ls -t "$LOGS"/*.log 2>/dev/null | head -2 | while IFS= read -r l; do clean < "$l" > "$W/launcher-$(basename "$l")"; done
 [ -n "$MPF_NOENGINE" ] || { curl -fsL https://raw.githubusercontent.com/solutions-0926/MPFever-Mac/claude/dreamy-turing-obr5k7/tools/mac/find-engine.pl -o "$W/f.pl" &&
-    perl "$W/f.pl" rest "$HOME/Library/Application Support/Steam/steamapps/common/Transport Fever 3/TransportFever3" "$W/mpfever-rest.txt"; rm -f "$W/f.pl"; }
+    perl "$W/f.pl" forest "$HOME/Library/Application Support/Steam/steamapps/common/Transport Fever 3/TransportFever3" "$W/mpfever-forest.txt"; rm -f "$W/f.pl"; }
 rm -f "$OUT"; (cd "$W" && zip -qr "$OUT" .) || { echo "the zip could not be written: $OUT"; exit 1; }
 [ $n = 0 ] && echo "NOTE: no session with files of a difference found in $ROOT"
 echo "done: $OUT ($(($(wc -c < "$OUT") / 1024)) KB, sessions: $n)"

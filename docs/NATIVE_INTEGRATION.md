@@ -135,8 +135,12 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     buses were bought: they were 58505 and on in the Windows game, 32703, 32754, ... (ids freed before) in the Mac's. AddEntity
     (`1042c80a8`) now passes the queue of freed ids over for a vehicle bought (`103b1a608`), an entity of its own (`100bb5c00`) and a
     line (`100bbae54`) made by a command, and in the other copy of the world (`1042d03d8`) when the id recorded is its count.
-    native.log: "fresh id: a vehicle bought gets ...". `MPFEVER_FRESHIDS=0` on every game: off. Tried outside the game only:
-    **not yet in the game**.
+    native.log: "fresh id: a vehicle bought gets ...". `MPFEVER_FRESHIDS=0` on every game: off. Seen in the real
+    game (2027-01-01): 15 vehicles bought got the same ids in both games, and the vehicles were alike at the checks looked at.
+  - **Still different** (session of 2027-01-01, four resynchronisations in 12 minutes): the trees of `reforestation.script.tl` are
+    planted in other steps, and persons choose a new destination in only one of the games, or another one. At the checks looked at
+    the latter is almost only in towns with lines; in the towns without one nearly every choice is the same. The code for the trees is
+    read with `find-engine.pl forest` and `tools/dump-win2.ps1`.
   - Known and left: where the game takes `std::default_random_engine`, Windows has `mt19937` and the Mac `minstd_rand`. Animals'
     movement (`100ca1784`, Windows `feee20`) and the look of town buildings (`100f5b220`, `13e9820`) therefore still differ.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in

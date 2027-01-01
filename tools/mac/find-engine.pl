@@ -8,12 +8,15 @@
 #                                                         and the ones named below, into mpfever-draws.txt
 #   perl find-engine.pl rest                              the functions that shuffle a list (they call the library's 100790770) and what
 #                                                         is still missing for the tick epochs, into mpfever-rest.txt
+#   perl find-engine.pl forest                            what plants the game's new trees: the functions that name "reforestation" or
+#                                                         "forest_mask", the ones given to Lua beside those names, and what they call,
+#                                                         into mpfever-forest.txt
 #
 # The report: the build's UUID, which functions belong to which of the engine's units, who calls them, and the machine code of the
 # ones looked for. Nothing about the player, their savegames or their account.
 use strict; use warnings; no warnings 'portable';
 my $home = $ENV{HOME} || '.';
-my $draws = @ARGV && $ARGV[0] =~ /^(?:draws|rest)$/ ? shift @ARGV : ''; my $rest = $draws eq 'rest';
+my $draws = @ARGV && $ARGV[0] =~ /^(?:draws|rest|forest)$/ ? shift @ARGV : ''; my $rest = $draws eq 'rest';
 my @DRAWS = (0x100790770, 0x100d209d4, 0x1025918b0, 0x1025f188c, 0x103a9d284, 0x103a96d64, 0x100cb3300, 0x100cdb474, 0x100a2b23c, 0x100d7c140, 0x100c2d1f0, 0x100c11120, 0x1000663a4, 0x100066260);
 @DRAWS = (0x103ace86c, 0x103acef9c, 0x1006aa428, 0x100accb88, 0x100c4a22c, 0x1013aa234, 0x100dd9128,
     0x100cc7d1c, 0x100cc68ec, 0x100cc809c, 0x100cc877c, 0x100cc8b78, 0x100cc90e0, 0x100cc92d0, 0x100ccbbc0) if $rest;   # street_util, who uses TickEpoch, the vehicles at a stop, GameScriptSystem
@@ -62,6 +65,45 @@ sub fend { my $i = shift; $i < $#fun ? $fun[$i + 1] : $end }
 
 
 
+if ($draws eq 'forest') {
+    my (%text, %root, %n, %why); print "reading the code (a minute or so)...\n";
+    for my $s (grep { $_->{seg} eq '__TEXT' && $_->{name} =~ /^__(?:cstring|const)$/ } @sec) { my $d = at($s->{off}, $s->{size});
+        while ($d =~ /([\x20-\x7e]*(?:reforest|forest_?mask)[\x20-\x7e]*)\0/gi) { $text{ $s->{addr} + $-[1] } = $1 } }
+    printf $r "text %x %s\n", $_, $text{$_} for sort { $a <=> $b } keys %text;
+    my $isfun = sub { my $i = idx($_[0]); $i >= 0 && $fun[$i] == $_[0] ? $i : -1 };
+    my $addr = sub { my ($w, $x, $va) = @_; my $im = (($w >> 3) & 0x1ffffc) | (($w >> 29) & 3); $im -= 0x200000 if $im & 0x100000;      # adr, or adrp with its add
+        return $va + $im if !($w & 0x80000000); my $pg = (($va >> 12) + $im) << 12;
+        for my $y (@$x) { return $pg + (($y >> 10) & 0xfff) if defined $y && ($y & 0xffc00000) == 0x91000000 && (($y >> 5) & 31) == ($w & 31) } undef };
+    my %page; $page{$_ >> 12} = 1 for keys %text; my $n = int($text->{size} / 4); my $STEP = 1 << 20; my @ref;
+    for (my $o = 0; $o < $n; $o += $STEP) {
+        my $k = $n - $o < $STEP ? $n - $o : $STEP; my $more = $n - $o - $k; $more = 16 if $more > 16;
+        my @w = unpack('V*', at($text->{off} + 4 * $o, 4 * ($k + $more))); my $va = $text->{addr} + 4 * $o;
+        for my $i (0 .. $k - 1) { my $w = $w[$i];
+            if (($w & 0xfc000000) == 0x94000000) { my $im = $w & 0x3ffffff; $im -= 0x4000000 if $im & 0x2000000; $n{ $va + 4 * ($i + $im) }++; next }
+            next unless ($w & 0x1f000000) == 0x10000000;
+            if ($w & 0x80000000) { my $im = (($w >> 3) & 0x1ffffc) | (($w >> 29) & 3); $im -= 0x200000 if $im & 0x100000; next unless $page{ (($va + 4 * $i) >> 12) + $im } }
+            my $t = $addr->($w, [@w[$i + 1 .. $i + 12]], $va + 4 * $i); push @ref, $va + 4 * $i, $t if defined $t && $text{$t}; }
+    }
+    my $say = sub { my ($i, $t) = @_; $why{$i} = defined $why{$i} ? "$why{$i} $t" : $t if length($why{$i} // '') < 200 };
+    for (my $q = 0; $q < @ref; $q += 2) { my ($a, $t) = @ref[$q, $q + 1]; my $i = idx($a); $root{$i} = 1; $say->($i, sprintf 'names:%x:%s', $a, $text{$t});
+        my $f = $a - 400 < $fun[$i] ? $fun[$i] : $a - 400; my $z = (($a + 400 > fend($i) ? fend($i) : $a + 400) - $f) >> 2; my @w = unpack('V*', at($text->{off} + $f - $text->{addr}, 4 * $z));
+        for my $k (0 .. $#w) { next unless ($w[$k] & 0x1f000000) == 0x10000000; my $to = $addr->($w[$k], [@w[$k + 1 .. ($k + 12 > $#w ? $#w : $k + 12)]], $f + 4 * $k); next unless defined $to;
+            my @to = ($to); my ($s) = grep { $_->{seg} =~ /^__DATA/ && $_->{type} != 1 && $to >= $_->{addr} && $to + 96 <= $_->{addr} + $_->{size} } @sec;
+            push @to, map { my $v = $_ % 68719476736; $v < $base ? $v + $base : $v } unpack('Q<12', at($s->{off} + $to - $s->{addr}, 96)) if $s && $s->{off};
+            for (@to) { my $j = $isfun->($_); if ($j >= 0) { $root{$j} = 1; $say->($j, sprintf 'beside:%x', $f + 4 * $k) } } } }
+    my ($total, $count, $left, %done) = (0, 0, 0); my @now = sort { $a <=> $b } keys %root;
+    for my $depth (0 .. 5) { my @next;
+        for my $i (@now) { next if $done{$i}++; my $z = fend($i) - $fun[$i]; my $c = $n{ $fun[$i] } || 0;
+            if ($z > 60000 || $total + $z > 3000000) { $left++; printf $r "left %x size %x %s\n", $fun[$i], $z, $why{$i} // ''; next }
+            $total += $z; $count++; my @w = unpack('V*', at($text->{off} + $fun[$i] - $text->{addr}, $z));
+            printf $r "function %x size %x depth %d calls %d %s\n", $fun[$i], $z, $depth, $c, $why{$i} // '';
+            for my $k (0 .. $#w) { my $w = $w[$k]; my $op = $w & 0xfc000000; next unless $op == 0x94000000 || $op == 0x14000000; my $im = $w & 0x3ffffff; $im -= 0x4000000 if $im & 0x2000000;
+                my $j = $isfun->($fun[$i] + 4 * ($k + $im)); next if $j < 0 || $j == $i || $done{$j} || ($n{ $fun[$j] } || 0) > 30; $say->($j, sprintf 'from:%x', $fun[$i]) if !defined $why{$j}; push @next, $j }
+            while (my @l = splice(@w, 0, 12)) { print $r '  ', join(' ', map { sprintf '%08x', $_ } @l), "\n" } }
+        my %s; @now = grep { !$s{$_}++ } @next }
+    print $r "end\n"; close $r or die "cannot write $out: $!\n";
+    printf "%d names, %d functions written, %d left out: %s (%d KB)\n", scalar keys %text, $count, $left, $out, (-s $out) / 1024; exit 0;
+}
 if ($draws) {
     my (%done, $n); print "reading the code (a minute or so)...\n";
     my $put = sub { my ($i, $why) = @_; return if $i < 0 || $done{$i}++; my $z = fend($i) - $fun[$i]; printf $r "function %x size %x %s\n", $fun[$i], $z, $why; $n++;
