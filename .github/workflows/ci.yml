@@ -64,6 +64,46 @@ jobs:
     with:
       windows_artifact: MPFever-${{ github.sha }}
 
+  # The update the players' launchers find (launcher/UpdateSource.cs): a pre-release <version>.<revision> with this run's packages, once
+  # every job is green and only when .github/publish.txt names exactly this version. Nothing that is published is replaced.
+  publish:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/claude/dreamy-turing-obr5k7' }}
+    needs: [build, packages, crossplay, linux-relay, windows-relay, docker-relay, docker-server-checks, docker-server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is this version to be published?
+        id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^set "VERSION=\([^"]*\)".*/\1/p' build.bat | tr -d '\r').$(sed -n 's/.*const int Revision = \([0-9]*\);.*/\1/p' launcher/UpdateSource.cs)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$(head -n 1 .github/publish.txt 2>/dev/null | tr -d '\r')" != "$v" ]; then echo "$v: not released for publishing (.github/publish.txt)"; exit 0; fi
+          if gh release view "$v" > /dev/null 2>&1; then echo "$v is published already"; exit 0; fi
+          echo "go=yes" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        if: ${{ steps.ask.outputs.go == 'yes' }}
+        with:
+          name: packages-all
+          path: all
+
+      - name: Publish
+        if: ${{ steps.ask.outputs.go == 'yes' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ask.outputs.version }}
+        run: |
+          (cd all && sha256sum -c --ignore-missing SHA256SUMS)
+          tail -n +2 .github/publish.txt > notes.md
+          gh release create "$V" all/MPFever-macOS-arm64.zip all/MPFever-macOS-arm64.dmg all/MPFever-Windows-x64.zip all/SHA256SUMS \
+            --prerelease --latest=false --target "$GITHUB_SHA" --title "MPFever $V (Testversion / test version)" --notes-file notes.md
+
   # The launcher of Linux and the Windows one (built for the .NET Framework, run by Mono) with each other: files, checksums, the join
   # and a whole session in both directions, a script in place of the game (tests/test_cross_*.py say what that proves).
   crossplay:

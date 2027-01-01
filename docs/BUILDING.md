@@ -96,3 +96,12 @@ On GitHub:
 
 A package asks for its updates the repository that built it (`GITHUB_REPOSITORY`; at home `MPFEVER_UPDATE_REPO=owner/name`, else
 `dkdknight/MPFever`).
+
+## Updates for the players
+
+`launcher/UpdateSource.cs` says in one place where the launchers look for updates (this repository, test versions too) and which build of
+this port it is: MPFever 0.9.18, revision 1 is `0.9.18.1`. The Windows launcher asks here as well, since the original's package cannot
+play with a native Mac game. To move the updates to the original MPFever later, its comment says what to change.
+
+To publish one: raise `Revision` (1 again with a new MPFever version) and write the version into the first line of
+`.github/publish.txt`, the notes below it. The CI publishes it as a pre-release once every job is green; without that file nothing is.

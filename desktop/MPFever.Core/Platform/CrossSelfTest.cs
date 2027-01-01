@@ -25,6 +25,12 @@ namespace MPFever
             C(Updater.Newest(json, "1.2.0", false, "MPFever-Linux-x64.tar.gz") == null, "nothing newer");
             C(Updater.Newest("[" + R("1.2.0", all) + "]", "1.0.0") is UpdateInfo w && w.ZipUrl.EndsWith("/MPFever-1.2.0.zip", StringComparison.Ordinal), "a Windows launcher still takes its own archive from such a release");
 
+            var test = "[" + R("0.9.18.2", "MPFever-macOS-arm64.zip", "MPFever-Windows-x64.zip").Replace("\"prerelease\":false", "\"prerelease\":true") + "," + R("mac-0.9.17-3", "MPFever-macOS-arm64.dmg") + "]";
+            foreach (var p in new[] { "MPFever-macOS-arm64.zip", UpdateSource.WindowsPackage })
+                C(Updater.Newest(test, "0.9.18.1", false, p, true) is UpdateInfo t && t.Version == "0.9.18.2" && t.ZipUrl.EndsWith("/" + p, StringComparison.Ordinal), p + ": a test version with a higher revision");
+            C(Updater.Newest(test, "0.9.18.2", false, "MPFever-macOS-arm64.zip", true) == null && Updater.Newest(test, "0.9.19.1", false, "MPFever-macOS-arm64.zip", true) == null, "  not the same one, nor an older one");
+            C(Updater.Newest(test, "0.9.18.1", false, "MPFever-macOS-arm64.zip") == null, "  left out where pre-releases do not count");
+
             var arch = Path.GetTempFileName();
             try
             {

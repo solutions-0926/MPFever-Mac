@@ -13,7 +13,7 @@ namespace MPFever
     static class UpdateUnix
     {
         public static readonly string Repo = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => a.Key == "UpdateRepo")?.Value is string s && s != "" ? s : "dkdknight/MPFever";
+            .FirstOrDefault(a => a.Key == "UpdateRepo")?.Value is string s && s != "" ? s : UpdateSource.Repo;
 
         /// <summary>The release's file for this system, the exact name (scripts/package-release.py).</summary>
         public static string Package => PackageOf(Shell.IsMac, RuntimeInformation.ProcessArchitecture);

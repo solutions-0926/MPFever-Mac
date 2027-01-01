@@ -551,7 +551,7 @@ namespace MPFever
             var S = (Func<int, int>)Theme.S;
             Theme.SetLanguage(L.Code);
             Font = Theme.Ui(9.75f);
-            Text = "MPFever " + Version + (ServerMode ? T(" – serveur dédié Transport Fever 3", " – Transport Fever 3 dedicated server")
+            Text = "MPFever " + UpdateSource.Current + (ServerMode ? T(" – serveur dédié Transport Fever 3", " – Transport Fever 3 dedicated server")
                                                        : T(" – multijoueur Transport Fever 3", " – Transport Fever 3 multiplayer"));
             hostBtn.Text = T("Héberger une partie", "Host a game");
             joinBtn.Text = T("Rejoindre par IP", "Join by IP");

@@ -37,7 +37,7 @@ namespace MPFever
         public static readonly string ReleasesPage = "https://github.com/" + Repo + "/releases";
         static readonly string Api =
 #else
-        public const string Repo = "dkdknight/MPFever";
+        public const string Repo = UpdateSource.Repo;
         public const string ReleasesPage = "https://github.com/" + Repo + "/releases";
         const string Api =
 #endif
@@ -55,7 +55,7 @@ namespace MPFever
 #else
         public static string AppDir => AppDomain.CurrentDomain.BaseDirectory;
         static string Setting => Asked;
-        static string Package => null;
+        static string Package => MainForm.ServerMode ? null : UpdateSource.WindowsPackage;
 #endif
         static string TempDir => Path.Combine(Path.GetTempPath(), "mpfever_update");
 
@@ -102,8 +102,8 @@ namespace MPFever
 
         /// <summary>From GitHub's list of releases: the newest published one (no draft, no pre-release) that has an
         /// MPFever zip, when it is newer than <paramref name="current"/>; else null. package: the one file looked for, by its exact
-        /// name (Linux, macOS); a release without it is left out.</summary>
-        public static UpdateInfo Newest(string json, string current, bool server = false, string package = null)
+        /// name; a release without it is left out. prereleases: those count too.</summary>
+        public static UpdateInfo Newest(string json, string current, bool server = false, string package = null, bool prereleases = false)
         {
             var cur = ParseVersion(current) ?? new[] { 0 };
             if (!(Json.Parse(json) is List<object> releases)) return null;
@@ -112,7 +112,7 @@ namespace MPFever
             foreach (var r in releases.OfType<Dictionary<string, object>>())
             {
                 if (Get(r, "draft") is bool draft && draft) continue;
-                if (Get(r, "prerelease") is bool pre && pre) continue;
+                if (!prereleases && Get(r, "prerelease") is bool pre && pre) continue;
                 var zips = (Get(r, "assets") as List<object> ?? new List<object>()).OfType<Dictionary<string, object>>().Where(a =>
                     (package != null ? Str(a, "name") == package
                         : Str(a, "name").StartsWith("MPFever", StringComparison.OrdinalIgnoreCase) && Str(a, "name").EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
@@ -177,7 +177,7 @@ namespace MPFever
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             using (var resp = req.GetResponse())
             using (var r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                return Newest(r.ReadToEnd(), MainForm.Version, MainForm.ServerMode, Package);
+                return Newest(r.ReadToEnd(), UpdateSource.Current, MainForm.ServerMode, Package, UpdateSource.Prereleases);
         }
 
         /// <summary>Downloads the update, puts its files into MPFever's folder (see <see cref="Install"/>).
@@ -318,7 +318,7 @@ namespace MPFever
         /// may still be closing, so it tries again for a few seconds).</summary>
         public static void CleanUp(bool justUpdated)
         {
-            if (justUpdated) Log.Ok(F("Mise à jour installée : MPFever {0}", "Update installed: MPFever {0}", MainForm.Version));
+            if (justUpdated) Log.Ok(F("Mise à jour installée : MPFever {0}", "Update installed: MPFever {0}", UpdateSource.Current));
             var old = Path.Combine(AppDir, OldDirName);
             var tmp = TempDir;
             var mine = WorkDir;
