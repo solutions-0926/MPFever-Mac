@@ -67,7 +67,10 @@ jobs:
   # The update the players' launchers find (launcher/UpdateSource.cs): a pre-release <version>.<revision> with this run's packages, once
   # every job is green and only when .github/publish.txt names exactly this version. Nothing that is published is replaced.
   publish:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/claude/dreamy-turing-obr5k7' }}
+    # (!cancelled and the results by name: a job left out inside packages.yml would skip this one otherwise)
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/claude/dreamy-turing-obr5k7'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
     needs: [build, packages, crossplay, linux-relay, windows-relay, docker-relay, docker-server-checks, docker-server]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
