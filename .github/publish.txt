@@ -1,0 +1,30 @@
+0.9.18.1
+**Testversion / test version.** Offizielle Portierung von [MPFever](https://github.com/dkdknight/MPFever) / official port of MPFever.
+
+## Deutsch
+
+- Basiert auf MPFever 0.9.18.
+- Mac und Windows finden neue Versionen ab jetzt selbst: Der Launcher sucht beim Start hier nach Updates.
+- Zusammenspiel zwischen dem nativen Mac-Spiel und Windows ist **noch in Arbeit**: Die Welten können auseinanderlaufen und werden dann neu abgeglichen. Es kann vorkommen, dass Fahrzeuge stehen bleiben.
+- **Vorher die Spielstände sichern.** Alle Mitspieler brauchen dieselbe Version.
+
+| Datei | Für |
+|---|---|
+| `MPFever-macOS-arm64.zip` oder `.dmg` | Mac mit Apple-Chip (M1 oder neuer) |
+| `MPFever-Windows-x64.zip` | Windows |
+
+Mac: MPFever in den Ordner „Programme“ legen und dort starten. Die App ist nicht von Apple beglaubigt. Beim ersten Start: Systemeinstellungen > Datenschutz & Sicherheit > **Dennoch öffnen**.
+
+## English
+
+- Based on MPFever 0.9.18.
+- Mac and Windows now find new versions by themselves: the launcher looks here for updates when it starts.
+- Playing together between the native Mac game and Windows is **still in progress**: the worlds can drift apart and are then synchronised again. Vehicles may stand still.
+- **Back up your savegames first.** All players need the same version.
+
+| File | For |
+|---|---|
+| `MPFever-macOS-arm64.zip` or `.dmg` | Mac with an Apple chip (M1 or later) |
+| `MPFever-Windows-x64.zip` | Windows |
+
+Mac: put MPFever in the Applications folder and start it there. The app is not notarised by Apple. At the first start: System Settings > Privacy & Security > **Open Anyway**.

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tests of the Linux and macOS launcher that need no game, a plain program (no test framework to download):
+         MPFever.Tests platform          the platform layer (Steam, Proton, Wine, Heroic, files) on made-up folders
+         MPFever.Tests facts, host, join  the shared code, see Shared/ (the same sources run against the Windows program: Windows/)
+         MPFever.Tests launcher ...       the whole launcher without a window, with the launcher's own arguments
+       Run by tests/test_cross_launcher.py and tests/test_cross_session.py. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MPFever.Tests</AssemblyName>
+    <RootNamespace>MPFever.Tests</RootNamespace>
+    <!-- CA1416: UnixFileMode, only run where it exists -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Windows/**" />
+    <ProjectReference Include="..\MPFever.Core\MPFever.Core.csproj" />
+  </ItemGroup>
+</Project>

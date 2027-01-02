@@ -1,0 +1,9 @@
+# The places of the engine in NATIVE Linux and macOS builds of Transport Fever 3 (read by libmpfever, see mpfever_unix.cpp).
+#
+#   build <linux-x64|macos-arm64> <ELF build-id or Mach-O UUID> <validated|unvalidated>
+#   sig <name> <bytes in hexadecimal, ?? for any byte>
+#
+# "validated" may be written only for a build on which every place below was checked in the running game. Nothing is looked up for
+# a build that is not listed, or listed "unvalidated". The build's id is in the session's native.log.
+#
+# None is validated so far: MPFever's engine hooks are off in every native game.

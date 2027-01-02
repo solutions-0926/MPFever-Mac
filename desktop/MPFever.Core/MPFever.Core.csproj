@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The launcher's logic for Linux and macOS: the Windows launcher's own sources (../../launcher), compiled against a small
+       Windows Forms / System.Drawing model (Compat/) and with this system's paths and processes (Platform/). No user interface
+       library here: see desktop/MPFever.App. The Windows release stays the .NET Framework launcher (launcher/MPFever.csproj). -->
+  <PropertyGroup>
+    <AssemblyName>MPFever.Core</AssemblyName>
+    <RootNamespace>MPFever</RootNamespace>
+    <DefineConstants>$(DefineConstants);MPF_CROSS</DefineConstants>
+    <!-- CA1416: the registry and other Windows calls of the shared sources, never reached here (MPF_CROSS) or caught;
+         SYSLIB0014: HttpWebRequest, kept as the Windows launcher uses it; CS0108/CS0067: members of Windows Forms not all used -->
+    <NoWarn>$(NoWarn);CA1416;SYSLIB0014;CS0108;CS0067;CS0649;CS0414;CS0169;CA2022</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\launcher\*.cs" LinkBase="shared" />
+    <EmbeddedResource Include="..\..\launcher\lang.json" LogicalName="lang.json" />
+    <EmbeddedResource Include="..\..\launcher\gameopts.json" LogicalName="gameopts.json" />
+    <!-- the repository whose releases hold this program's package (scripts/, the workflows: -p:UpdateRepo=owner/name) -->
+    <AssemblyMetadata Include="UpdateRepo" Value="$(UpdateRepo)" />
+    <InternalsVisibleTo Include="MPFever" />
+    <InternalsVisibleTo Include="MPFever.Tests" />
+  </ItemGroup>
+</Project>

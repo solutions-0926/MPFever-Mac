@@ -1,0 +1,8 @@
+{
+    "authors": [ { "name": "MPFever", "role": "CREATOR" } ],
+    "description": "Multiplayer for Transport Fever 3. The mod does nothing in a normal solo game: it only becomes active when the game is started by MPFever.exe.",
+    "name": "MPFever Multiplayer",
+    "summary": "Multiplayer (start the game through MPFever.exe)",
+    "tags": [ "Script Mod" ],
+    "url": ""
+}

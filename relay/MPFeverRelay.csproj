@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MPFever relay, for Linux and Windows (see docs/RELAY.md). It is built from the launcher's own protocol sources
+       (Core.cs: Msg, NetReader, LuaLit, SessionLink, Relay...), so it speaks exactly the protocol of the launcher it is built with. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>mpfever-relay</AssemblyName>
+    <RootNamespace>MPFever.StandaloneRelay</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <Company>dkdknight</Company>
+    <Product>MPFever</Product>
+    <Copyright>Copyright (C) 2026 dkdknight and the MPFever contributors. GPL-3.0-or-later</Copyright>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Core.cs is shared with the Windows launcher: its Windows-only code (registry, Steam, the game link) is compiled but never
+         reached here, and some of its fields are only assigned by the launcher -->
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CA1416;IL3000</NoWarn>
+  </PropertyGroup>
+  <!-- (0.8.16) the published single file: the .NET runtime trimmed to what the relay uses, and compressed (68 MB -> about 11 MB;
+       the self-test passes on the trimmed file, and trim warnings are errors here: a use the trimmer can't see fails the build).
+       Pass -p:PublishTrimmed=false to publish the whole runtime as before. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <PublishTrimmed Condition="'$(PublishTrimmed)' == ''">true</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\launcher\Core.cs" Link="shared\Core.cs" />
+    <!-- the host's side of a session through this relay: used by the self-test, and by the launcher itself -->
+    <Compile Include="..\launcher\RemoteRelay.cs" Link="shared\RemoteRelay.cs" />
+    <Compile Include="..\launcher\CheckpointWire.cs" Link="shared\CheckpointWire.cs" />
+  </ItemGroup>
+</Project>
