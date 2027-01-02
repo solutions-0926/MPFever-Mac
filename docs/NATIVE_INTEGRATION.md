@@ -182,6 +182,8 @@ The branch `mac-wine-support` of this repository holds probes that ran in the re
     `GameSim::Step` is `10011a080`, the number of steps is decided at `10011a6b8` and `10011a860`. The mod's stop points are kept there
     too, exactly and without a pause, and the batch made as a game is loaded makes no step. native.log: "batches: at step ...". Whether
     this was the cause of the last resynchronisations is a guess. Tried outside the game only: **not yet in the game**.
+  - **Not on the Mac yet**: the guard of 0.9.20 against a station that lays the same path twice (#724, `InstallDupEdgeGuard464` of the
+    Windows module). Such a station built on the Mac still stops the game of every player, as before 0.9.20.
   - Known and left: the look of town buildings (`100f5b220`, `13e9820`) is drawn from `mt19937` on Windows and still differs.
   * `tools/mac/trace` watches these three functions in the running game (`trace-game.sh`). CI runs it on a Mac against a stand-in
     for the game.
